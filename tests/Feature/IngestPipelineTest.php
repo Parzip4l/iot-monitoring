@@ -1,0 +1,296 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\General\Anomaly;
+use App\Models\General\Device;
+use App\Models\General\MqttLog;
+use App\Models\General\SensorThreshold;
+use App\Models\TrainManagement\TrainCars;
+use App\Models\TrainManagement\TrainConfig;
+use App\Models\User;
+use App\Support\Iot\SensorPayload;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class IngestPipelineTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const KEY = 'test-key';
+
+    private TrainConfig $train;
+    private TrainCars $car1;
+    private TrainCars $car2;
+    private Device $dev1;
+    private Device $dev2;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['services.ingest.key' => self::KEY]);
+
+        $this->train = TrainConfig::create(['name' => 'Trainset 1', 'total_gerbong' => 2]);
+        $this->car1  = TrainCars::create(['train_id' => $this->train->id, 'car_number' => 1]);
+        $this->car2  = TrainCars::create(['train_id' => $this->train->id, 'car_number' => 2]);
+        $this->dev1  = $this->device('DEV-001', $this->car1);
+        $this->dev2  = $this->device('DEV-002', $this->car2);
+    }
+
+    // ---------- Parser & rumus ----------
+
+    public function test_noise_formula_follows_m100_spec(): void
+    {
+        $this->assertSame(30.0, SensorPayload::noiseDb(0));
+        $this->assertSame(67.5, SensorPayload::noiseDb(2047.5));
+        $this->assertSame(105.0, SensorPayload::noiseDb(4095));
+    }
+
+    public function test_voltage_formula_and_optional_field(): void
+    {
+        $this->assertSame(0.0, SensorPayload::voltage(0));
+        $this->assertSame(1000.0, SensorPayload::voltage(4095));
+        $this->assertSame(499.39, SensorPayload::voltage(2045));
+
+        $this->assertNull(SensorPayload::parse('DEV-001,25,60,100,')->voltage);
+        $this->assertSame(1000.0, SensorPayload::parse('DEV-001,25,60,100,,4095')->voltage);
+        $this->assertArrayHasKey('voltage_raw', SensorPayload::parse('DEV-001,25,60,100,,5000')->errors);
+    }
+
+    public function test_voltage_is_stored_and_checked_against_threshold(): void
+    {
+        SensorThreshold::create(['device_id' => (string) $this->dev1->id, 'sensor_type' => 'voltage', 'max_value' => 800]);
+
+        $this->ingest('DEV-001,25,60,100,2025-11-27 10:00:00,4095')->assertOk();
+
+        $this->assertEquals(1000.0, MqttLog::sole()->voltage);
+        $this->assertStringContainsString('Tegangan 1000 V melebihi batas maks', Anomaly::sole()->displayMessage());
+    }
+
+    public function test_parser_validates_ranges_and_timestamp(): void
+    {
+        $this->assertNull(SensorPayload::parse('DEV-001,25'));
+
+        $ok = SensorPayload::parse('DEV-001, 25.5, 60%, 4095, 2025-11-27 10:00:00');
+        $this->assertTrue($ok->isValid());
+        $this->assertSame(60.0, $ok->humidity);
+        $this->assertSame('2025-11-27 10:00:00', $ok->deviceTimestamp->format('Y-m-d H:i:s'));
+
+        $bad = SensorPayload::parse('DEV-001,-127,abc,5000,1970-01-01');
+        $this->assertFalse($bad->isValid());
+        $this->assertSame(['temperature', 'humidity', 'noise_raw'], array_keys($bad->errors));
+        $this->assertNull($bad->deviceTimestamp);
+    }
+
+    // ---------- Endpoint ingest ----------
+
+    public function test_valid_reading_is_stored_and_marks_device_online(): void
+    {
+        $this->ingest('DEV-001,25.5,60%,4095,2025-11-27 10:00:00')->assertOk();
+
+        $log = MqttLog::sole();
+        $this->assertSame('DEV-001', $log->device_id);
+        $this->assertEquals(105.0, $log->noise);
+        $this->assertNotNull($log->timestamp);
+
+        $this->dev1->refresh();
+        $this->assertSame('online', $this->dev1->status);
+        $this->assertTrue($this->dev1->isOnline());
+    }
+
+    public function test_garbage_device_timestamp_is_stored_as_null_instead_of_500(): void
+    {
+        $this->ingest('DEV-001,25,60,100,bukan-tanggal')->assertOk();
+
+        $this->assertNull(MqttLog::sole()->timestamp);
+    }
+
+    public function test_out_of_range_values_are_rejected_but_device_is_seen(): void
+    {
+        $this->ingest('DEV-001,-127,60,100,')->assertStatus(422)->assertJsonPath('details.temperature', fn($m) => str_contains($m, 'di luar rentang'));
+
+        $this->assertSame(0, MqttLog::count());
+        $this->assertTrue($this->dev1->refresh()->isOnline());
+    }
+
+    public function test_unknown_device_returns_404(): void
+    {
+        $this->ingest('DEV-999,25,60,100,')->assertNotFound();
+    }
+
+    public function test_threshold_violation_creates_anomaly_and_cache_is_invalidated(): void
+    {
+        $threshold = SensorThreshold::create([
+            'device_id' => (string) $this->dev1->id, 'sensor_type' => 'temperature', 'max_value' => 50,
+        ]);
+
+        $this->ingest('DEV-001,45,60,100,')->assertOk();
+        $this->assertSame(0, Anomaly::count());
+
+        // Threshold diperketat: cache harus ikut ter-reset.
+        $threshold->update(['max_value' => 40]);
+
+        $this->ingest('DEV-001,45,60,100,')->assertOk();
+        $anomaly = Anomaly::sole();
+        $this->assertSame(Anomaly::TYPE_THRESHOLD, $anomaly->type);
+        $this->assertSame('temperature', $anomaly->sensor_type);
+        $this->assertStringContainsString('melebihi batas maks', $anomaly->displayMessage());
+    }
+
+    // ---------- Status online/offline ----------
+
+    public function test_check_offline_marks_device_and_creates_single_alert(): void
+    {
+        $this->dev1->update(['status' => 'online', 'last_seen_at' => now()->subMinutes(10)]);
+        $this->dev2->update(['status' => 'online', 'last_seen_at' => now()]);
+
+        $this->artisan('iot:check-offline')->assertSuccessful();
+        $this->artisan('iot:check-offline')->assertSuccessful();
+
+        $this->assertSame('offline', $this->dev1->refresh()->status);
+        $this->assertSame('online', $this->dev2->refresh()->status);
+
+        $alert = Anomaly::sole();
+        $this->assertSame(Anomaly::TYPE_OFFLINE, $alert->type);
+        $this->assertSame($this->dev1->id, $alert->device_id);
+
+        $this->getJson('/api/alerts/latest', ['X-API-Key' => self::KEY])
+            ->assertOk()
+            ->assertJsonPath('0.status', 'Offline')
+            ->assertJsonPath('0.badge', 'bg-secondary');
+    }
+
+    public function test_realtime_diagram_and_summary_use_last_seen(): void
+    {
+        $this->dev1->update(['last_seen_at' => now()]);
+        $this->dev2->update(['last_seen_at' => now()->subHour()]);
+
+        $res = $this->getJson('/api/monitoring/realtime', ['X-API-Key' => self::KEY])->assertOk();
+
+        $this->assertSame(50, $res->json('summary.connectivity'));
+        $this->assertSame(2, $res->json('summary.devices'));
+
+        $cars = collect($res->json('diagram.0.cars'))->keyBy('car_number');
+        $this->assertSame([1, 0], [$cars[1]['online_devices'], $cars[1]['offline_devices']]);
+        $this->assertSame([0, 1], [$cars[2]['online_devices'], $cars[2]['offline_devices']]);
+    }
+
+    public function test_dashboard_page_counts_online_devices(): void
+    {
+        $this->dev1->update(['last_seen_at' => now()]);
+
+        $this->actingAs($this->user())
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertViewHas('deviceOnline', 1)
+            ->assertViewHas('deviceOffline', 1)
+            ->assertViewHas('keretaAktif', 1);
+    }
+
+    // ---------- Analytics, report, retensi ----------
+
+    public function test_analytics_returns_raw_points_for_small_ranges_and_all_trains(): void
+    {
+        $this->insertLogs('DEV-001', 10, today()->addMinute(), 60);
+
+        $res = $this->actingAs($this->user('admin'))
+            ->getJson(route('analytics.iot.data', ['start' => today()->toDateString(), 'end' => today()->toDateString()]))
+            ->assertOk();
+
+        $this->assertSame('raw', $res->json('source'));
+        $this->assertSame(10, $res->json('total_points'));
+        $this->assertNull($res->json('bucket_seconds'));
+        $this->assertCount(10, $res->json('logs'));
+    }
+
+    public function test_analytics_aggregates_large_ranges(): void
+    {
+        config(['iot.analytics_max_points' => 100]);
+        $this->insertLogs('DEV-001', 600, now()->subHours(10), 60);
+
+        $res = $this->actingAs($this->user('admin'))
+            ->getJson(route('analytics.iot.data', ['train_id' => $this->train->id]))
+            ->assertOk();
+
+        $this->assertSame(600, $res->json('total_points'));
+        $this->assertNotNull($res->json('bucket_seconds'));
+        $this->assertLessThanOrEqual(100, count($res->json('logs')));
+        $this->assertEqualsWithDelta(25, $res->json('avg_temperature'), 0.01);
+    }
+
+    public function test_daily_report_streams_rows_by_server_time(): void
+    {
+        $this->insertLogs('DEV-001', 3, today()->addHour(), 60);
+        $this->insertLogs('DEV-001', 2, today()->subDay()->addHour(), 60);
+
+        $csv = $this->actingAs($this->user('admin'))
+            ->get(route('reports.daily.download', ['date' => today()->toDateString()]))
+            ->assertOk()
+            ->streamedContent();
+
+        $this->assertCount(1 + 3, array_filter(explode("\n", trim($csv))));
+    }
+
+    public function test_prune_keeps_anomaly_history(): void
+    {
+        $this->insertLogs('DEV-001', 1, now()->subDays(40), 60);
+        $this->insertLogs('DEV-001', 1, now()->subDay(), 60);
+        $old = MqttLog::orderBy('id')->first();
+        Anomaly::create(['mqtt_log_id' => $old->id, 'device_id' => $this->dev1->id, 'sensor_type' => 'temperature', 'value' => 99]);
+
+        $this->artisan('iot:prune-logs', ['--days' => 30])->assertSuccessful();
+
+        $this->assertSame(1, MqttLog::count());
+        $this->assertNull(Anomaly::sole()->mqtt_log_id);
+    }
+
+    public function test_prune_is_disabled_by_default(): void
+    {
+        $this->insertLogs('DEV-001', 1, now()->subYears(2), 60);
+
+        $this->artisan('iot:prune-logs')->assertSuccessful();
+
+        $this->assertSame(1, MqttLog::count());
+    }
+
+    // ---------- helpers ----------
+
+    private function ingest(string $payload)
+    {
+        return $this->postJson('/api/mqtt/store', ['topic' => 'lrt/sensor', 'payload' => $payload], ['X-API-Key' => self::KEY]);
+    }
+
+    private function device(string $serial, TrainCars $car): Device
+    {
+        return Device::create([
+            'name' => $serial, 'serial_number' => $serial,
+            'car_id' => $car->id, 'train_id' => $car->train_id,
+        ]);
+    }
+
+    private function user(?string $role = null): User
+    {
+        $roleId = $role ? DB::table('roles')->insertGetId(['name' => $role, 'created_at' => now(), 'updated_at' => now()]) : null;
+
+        return User::create([
+            'name' => 'Tester', 'email' => uniqid().'@example.test', 'password' => bcrypt('x'), 'role_id' => $roleId,
+        ]);
+    }
+
+    private function insertLogs(string $serial, int $count, $from, int $everySeconds): void
+    {
+        $rows = [];
+        for ($i = 0; $i < $count; $i++) {
+            $t = $from->copy()->addSeconds($i * $everySeconds);
+            $rows[] = [
+                'topic' => 't', 'payload' => "{$serial},25,60,100,", 'device_id' => $serial,
+                'temperature' => 25, 'humidity' => 60, 'noise' => 31.8,
+                'created_at' => $t, 'updated_at' => $t, 'last_saved_at' => $t,
+            ];
+        }
+        foreach (array_chunk($rows, 500) as $chunk) {
+            MqttLog::insert($chunk);
+        }
+    }
+}

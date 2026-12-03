@@ -226,18 +226,13 @@
                                                     <td>{{ $alert->device->train->name ?? '-' }}</td>
                                                     <td>{{ $alert->device->cars->car_number ?? '-' }}</td>
                                                     <td>{{ $alert->device->serial_number ?? '-' }}</td>
-                                                    <td>{{ $alert->message ?? 'Tidak ada pesan' }}</td>
+                                                    <td>{{ $alert->displayMessage() }}</td>
                                                     <td>
-                                                        @php
-                                                            $status = strtolower($alert->status ?? 'anomali');
-                                                            $badgeClass = match($status) {
-                                                                'critical' => 'bg-danger',
-                                                                'offline' => 'bg-secondary',
-                                                                'warning', 'anomali' => 'bg-warning text-dark',
-                                                                default => 'bg-info',
-                                                            };
-                                                        @endphp
-                                                        <span class="badge {{ $badgeClass }}">{{ ucfirst($status) }}</span>
+                                                        @if($alert->type === \App\Models\General\Anomaly::TYPE_OFFLINE)
+                                                            <span class="badge bg-secondary">Offline</span>
+                                                        @else
+                                                            <span class="badge bg-warning text-dark">Anomali</span>
+                                                        @endif
                                                     </td>
                                                 </tr>
                                             @empty
@@ -270,6 +265,59 @@
         <script src="{{ URL::asset('build/libs/admin-resources/jquery.vectormap/maps/jquery-jvectormap-world-mill-en.js') }}"></script>
         <!-- Custom dashboard js -->
         <script src="{{ URL::asset('build/js/pages/dashboard-monitoring.init.js') }}"></script>
+        @if (\App\Events\MonitoringUpdated::enabled() && config('broadcasting.default') === 'reverb')
+            @php
+                $realtimeConfig = [
+                    'key'    => config('broadcasting.connections.reverb.key'),
+                    'host'   => config('broadcasting.connections.reverb.options.host'),
+                    'port'   => (int) config('broadcasting.connections.reverb.options.port'),
+                    'scheme' => config('broadcasting.connections.reverb.options.scheme'),
+                    'csrf'   => csrf_token(),
+                ];
+            @endphp
+            {{-- Update realtime lewat Laravel Reverb. Jika gagal tersambung, polling tetap berjalan. --}}
+            <script src="{{ URL::asset('build/libs/pusher-js/pusher.min.js') }}"></script>
+            <script src="{{ URL::asset('build/libs/laravel-echo/echo.iife.js') }}"></script>
+            <script>
+                (function () {
+                    const cfg = {!! json_encode($realtimeConfig, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) !!};
+                    const POLL_DEFAULT = 10000, POLL_WHEN_LIVE = 60000;
+
+                    try {
+                        window.Echo = new Echo({
+                            broadcaster: 'reverb',
+                            key: cfg.key,
+                            wsHost: cfg.host,
+                            wsPort: cfg.port,
+                            wssPort: cfg.port,
+                            forceTLS: cfg.scheme === 'https',
+                            enabledTransports: ['ws', 'wss'],
+                            auth: { headers: { 'X-CSRF-TOKEN': cfg.csrf } },
+                        });
+                    } catch (e) {
+                        console.warn('Realtime tidak aktif, memakai polling:', e);
+                        return;
+                    }
+
+                    const conn = window.Echo.connector.pusher.connection;
+                    conn.bind('connected', () => { window.iotPollMs = POLL_WHEN_LIVE; });
+                    ['disconnected', 'unavailable', 'failed'].forEach(ev => conn.bind(ev, () => { window.iotPollMs = POLL_DEFAULT; }));
+
+                    // Banyak pesan sensor per detik -> refresh maksimal 1x per 2 detik.
+                    let pending = null;
+                    const refresh = (withAlerts) => {
+                        if (withAlerts && typeof loadAlerts === 'function') loadAlerts();
+                        if (pending) return;
+                        pending = setTimeout(() => {
+                            pending = null;
+                            if (typeof fetchData === 'function') fetchData();
+                        }, 2000);
+                    };
+
+                    window.Echo.private('monitoring').listen('.monitoring.updated', (e) => refresh(e.type === 'alert'));
+                })();
+            </script>
+        @endif
         <!-- App js -->
         <script src="{{ URL::asset('build/js/app.js') }}"></script>
         <style>
@@ -286,24 +334,12 @@
         </style>
 
         <script>
-            // Dummy dynamic update IoT indikator
-            const statuses = ["success", "warning", "danger"];
-            setInterval(() => {
-                document.querySelectorAll(".iot-status span").forEach(el => {
-                    let rand = statuses[Math.floor(Math.random() * statuses.length)];
-                    el.className = "badge bg-" + rand;
-                    el.textContent = 
-                        rand === "success" ? "Gerbong: 4 Devices" : 
-                        rand === "warning" ? "Gerbong: 1 Anomali" : 
-                        "Gerbong: 1 Offline";
-                });
-            }, 4000);
-        </script>
-        <script>
             async function loadAlerts() {
                 try {
-                    const response = await fetch('/api/alerts/latest');
+                    const response = await fetch('/api/alerts/latest', { headers: { 'Accept': 'application/json' } });
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
                     const data = await response.json();
+                    const esc = (v) => String(v ?? '-').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
                     const tbody = document.querySelector('#alert-table-body');
                     tbody.innerHTML = '';
@@ -311,12 +347,12 @@
                     data.forEach(alert => {
                         const row = `
                             <tr>
-                                <td>${alert.time}</td>
-                                <td>${alert.train}</td>
-                                <td>${alert.car}</td>
-                                <td>${alert.device}</td>
-                                <td>${alert.message}</td>
-                                <td><span class="badge ${alert.badge}">${alert.status}</span></td>
+                                <td>${esc(alert.time)}</td>
+                                <td>${esc(alert.train)}</td>
+                                <td>${esc(alert.car)}</td>
+                                <td>${esc(alert.device)}</td>
+                                <td>${esc(alert.message)}</td>
+                                <td><span class="badge ${esc(alert.badge)}">${esc(alert.status)}</span></td>
                             </tr>
                         `;
                         tbody.insertAdjacentHTML('beforeend', row);
@@ -326,8 +362,10 @@
                 }
             }
 
-            // refresh setiap 10 detik
-            setInterval(loadAlerts, 10000);
+            // Polling cadangan; lebih jarang saat realtime tersambung (window.iotPollMs).
+            (function scheduleAlerts() {
+                setTimeout(() => { loadAlerts(); scheduleAlerts(); }, window.iotPollMs || 10000);
+            })();
             loadAlerts();
         </script>
 

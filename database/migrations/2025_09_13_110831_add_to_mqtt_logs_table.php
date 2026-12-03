@@ -24,6 +24,9 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('mqtt_logs');
+        // Sebelumnya dropIfExists('mqtt_logs'): rollback menghapus SELURUH data log.
+        Schema::table('mqtt_logs', function (Blueprint $table) {
+            $table->dropColumn(['device_id', 'temperature', 'humidity', 'timestamp']);
+        });
     }
 };

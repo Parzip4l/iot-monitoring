@@ -90,7 +90,8 @@
             <div class="col-xl-8">
                 <div class="card shadow-sm">
                     <div class="card-body">
-                        <h4 class="header-title mb-3">Trend Sensor</h4>
+                        <h4 class="header-title mb-1">Trend Sensor</h4>
+                        <small id="analytics-note" class="text-muted d-block mb-3"></small>
                         <div id="iot-chart" class="apex-charts" dir="ltr"></div>
                     </div>
                 </div>
@@ -214,6 +215,17 @@ async function loadAnalytics(){
         document.getElementById('avg-humidity').innerText    = data.avg_humidity ? data.avg_humidity+' %' : '--';
         document.getElementById('avg-noise').innerText       = data.avg_noise ? data.avg_noise+' dB' : '--';
         document.getElementById('anomali-count').innerText   = data.anomaly_count ?? '--';
+
+        // ===== Keterangan rentang & agregasi =====
+        const note = document.getElementById('analytics-note');
+        if (note) {
+            let txt = data.range ? `Periode ${data.range.start} s/d ${data.range.end} · ${data.total_points ?? 0} data` : '';
+            if (data.bucket_seconds) {
+                const m = data.bucket_seconds / 60;
+                txt += ` · ditampilkan rata-rata per ${m >= 60 ? (m / 60) + ' jam' : m + ' menit'}`;
+            }
+            note.innerText = txt;
+        }
 
         // ===== Line Chart =====
         const temperatureSeries = [], humiditySeries = [], noiseSeries = [];

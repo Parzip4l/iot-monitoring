@@ -25,12 +25,4 @@ class HomeController extends Controller
     {
         return view('index');
     }
-
-    public function index(Request $request)
-    {
-        if (view()->exists($request->path())) {
-            return view($request->path());
-        }
-        return view('errors.404');
-    }
 }

@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use App\Models\Auth\User;
+use App\Models\User;
 use App\Models\Auth\Role;
 
 class UserManagementController extends Controller

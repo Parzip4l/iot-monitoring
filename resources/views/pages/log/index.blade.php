@@ -99,22 +99,27 @@
                                     <th>Temperature</th>
                                     <th>Humidity</th>
                                     <th>Noise</th>
+                                    <th>Tegangan</th>
                                     <th>Timestamp</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @foreach($log as $i => $l)
                                     <tr>
-                                        <td>{{ $i+1 }}</td>
+                                        <td>{{ $log->firstItem() + $i }}</td>
                                         <td>{{ $l->device_id }}</td>
                                         <td>{{ $l->temperature }}</td>
                                         <td>{{ $l->humidity }} %</td>
                                         <td>{{ $l->noise }}</td>
-                                        <td>{{ $l->last_saved_at }}</td>
+                                        <td>{{ $l->voltage !== null ? $l->voltage.' V' : '-' }}</td>
+                                        <td>{{ $l->created_at }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>
                         </table>
+                        <div class="mt-3">
+                            {{ $log->links('pagination::bootstrap-5') }}
+                        </div>
                     </div>
                 </div>
             </div>

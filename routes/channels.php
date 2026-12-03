@@ -16,3 +16,8 @@ use Illuminate\Support\Facades\Broadcast;
 Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
     return (int) $user->id === (int) $id;
 });
+
+// Update realtime dashboard monitoring: semua user yang login boleh mendengarkan.
+Broadcast::channel('monitoring', function ($user) {
+    return $user !== null;
+});

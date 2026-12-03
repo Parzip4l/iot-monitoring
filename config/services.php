@@ -31,4 +31,14 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    /*
+     * API key untuk subscriber MQTT & konsumen API eksternal.
+     * Kosong = mode transisi (tidak divalidasi, hanya warning di log).
+     */
+    'ingest' => [
+        'key' => env('INGEST_API_KEY'),
+        // Batas request per menit per IP untuk endpoint ingest (/api/mqtt/store, /api/broker/log).
+        'rate_limit' => (int) env('INGEST_RATE_LIMIT', 1200),
+    ],
+
 ];

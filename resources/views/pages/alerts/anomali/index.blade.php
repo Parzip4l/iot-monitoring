@@ -95,8 +95,13 @@
                                     <small>Train: {{ $anomaly->device->train->name ?? '-' }}</small> <br>
                                     <small>Car: {{ $anomaly->device->cars->car_number ?? '-' }} ({{ $anomaly->device->cars->car_type ?? '-' }})</small>
                                 </td>
-                                <td>{{ ucfirst($anomaly->sensor_type) }}</td>
-                                <td>{{ $anomaly->value }}</td>
+                                @if($anomaly->type === \App\Models\General\Anomaly::TYPE_OFFLINE)
+                                    <td><span class="badge bg-secondary">Offline</span></td>
+                                    <td>{{ $anomaly->displayMessage() }}</td>
+                                @else
+                                    <td>{{ ucfirst((string) $anomaly->sensor_type) }}</td>
+                                    <td>{{ $anomaly->value }}</td>
+                                @endif
                                 <td>{{ $anomaly->min_value ?? '-' }}</td>
                                 <td>{{ $anomaly->max_value ?? '-' }}</td>
                                 <td>{{ $anomaly->created_at }}</td>

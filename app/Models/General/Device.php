@@ -2,6 +2,7 @@
 
 namespace App\Models\General;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 use App\Models\TrainManagement\TrainConfig;
@@ -20,8 +21,36 @@ class Device extends Model
         'train_id',
         'broker_ip',
         'broker_port',
-        'type'
+        'type',
+        'last_seen_at',
     ];
+
+    protected $casts = [
+        'last_seen_at' => 'datetime',
+    ];
+
+    /** Batas waktu: data terakhir setelah titik ini = online. */
+    public static function onlineSince(): \Illuminate\Support\Carbon
+    {
+        return now()->subMinutes(config('iot.online_window_minutes', 5));
+    }
+
+    /** Satu-satunya definisi "device online" di aplikasi. */
+    public function scopeOnline(Builder $query): Builder
+    {
+        return $query->where('last_seen_at', '>=', static::onlineSince());
+    }
+
+    public function scopeOffline(Builder $query): Builder
+    {
+        return $query->where(fn($q) => $q->whereNull('last_seen_at')
+            ->orWhere('last_seen_at', '<', static::onlineSince()));
+    }
+
+    public function isOnline(): bool
+    {
+        return $this->last_seen_at !== null && $this->last_seen_at->gte(static::onlineSince());
+    }
 
     public function user()
     {

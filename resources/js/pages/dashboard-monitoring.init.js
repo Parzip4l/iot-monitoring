@@ -15,8 +15,11 @@ document.addEventListener("DOMContentLoaded", function () {
     // Ambil data pertama kali untuk "Semua Kereta"
     fetchData();
 
-    // Refresh tiap 10 detik
-    setInterval(fetchData, 10000);
+    // Polling sebagai cadangan. Interval dibaca ulang tiap putaran: 10 detik secara
+    // default, lebih jarang jika update realtime (websocket) sedang tersambung.
+    (function schedulePolling() {
+        setTimeout(() => { fetchData(); schedulePolling(); }, window.iotPollMs || 10000);
+    })();
 });
 
 // === Inisialisasi Slider Kereta ===

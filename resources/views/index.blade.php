@@ -290,18 +290,4 @@
         }
     </style>
 
-    <script>
-        // Dummy dynamic update IoT indikator
-        const statuses = ["success", "warning", "danger"];
-        setInterval(() => {
-            document.querySelectorAll(".iot-status span").forEach(el => {
-                let rand = statuses[Math.floor(Math.random() * statuses.length)];
-                el.className = "badge bg-" + rand;
-                el.textContent = 
-                    rand === "success" ? "Gerbong: 4 Devices" : 
-                    rand === "warning" ? "Gerbong: 1 Anomali" : 
-                    "Gerbong: 1 Offline";
-            });
-        }, 4000);
-    </script>
 @endsection

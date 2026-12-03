@@ -55,6 +55,7 @@
                             <option value="temperature">Temperature</option>
                             <option value="humidity">Humidity</option>
                             <option value="noise">Noise</option>
+                            <option value="voltage">Tegangan (V)</option>
                         </select>
                     </div>
 

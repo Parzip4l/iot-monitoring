@@ -15,7 +15,8 @@ class MqttLog extends Model
         'humidity',
         'timestamp',
         'last_saved_at',
-        'noise'
+        'noise',
+        'voltage',
     ];
 
     public function device()

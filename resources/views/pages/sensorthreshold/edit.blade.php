@@ -58,6 +58,7 @@
                             <option value="temperature" {{ $sensorThreshold->sensor_type == 'temperature' ? 'selected' : '' }}>Temperature</option>
                             <option value="humidity" {{ $sensorThreshold->sensor_type == 'humidity' ? 'selected' : '' }}>Humidity</option>
                             <option value="noise" {{ $sensorThreshold->sensor_type == 'noise' ? 'selected' : '' }}>Noise</option>
+                            <option value="voltage" {{ $sensorThreshold->sensor_type == 'voltage' ? 'selected' : '' }}>Tegangan (V)</option>
                         </select>
                     </div>
 

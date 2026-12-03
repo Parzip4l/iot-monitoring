@@ -17,3 +17,7 @@ yarn-error.log
 /.fleet
 /.idea
 /.vscode
+
+# macOS & cache framework (dibuat otomatis, jangan di-commit)
+.DS_Store
+/bootstrap/cache/*.php

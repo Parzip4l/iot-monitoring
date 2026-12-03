@@ -4,6 +4,8 @@ namespace App\Console;
 
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
+use Illuminate\Support\Facades\Cache;
+use App\Services\Iot\HealthCheck;
 
 class Kernel extends ConsoleKernel
 {
@@ -12,7 +14,14 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
-        // $schedule->command('inspire')->hourly();
+        // Wajib: cron `* * * * * cd /path/app && php artisan schedule:run >> /dev/null 2>&1`
+        // Heartbeat untuk health check: membuktikan cron scheduler berjalan.
+        $schedule->call(fn() => Cache::forever(HealthCheck::SCHEDULER_HEARTBEAT_KEY, now()->toIso8601String()))
+            ->everyMinute()->name('iot-scheduler-heartbeat');
+        $schedule->command('iot:watchdog')->everyFiveMinutes()->withoutOverlapping();
+        $schedule->command('iot:check-offline')->everyMinute()->withoutOverlapping();
+        $schedule->command('iot:rollup')->everyFiveMinutes()->withoutOverlapping();
+        $schedule->command('iot:prune-logs')->dailyAt('02:00')->withoutOverlapping()->onOneServer();
     }
 
     /**

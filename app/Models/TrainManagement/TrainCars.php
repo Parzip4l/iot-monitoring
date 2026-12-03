@@ -21,6 +21,7 @@ class TrainCars extends Model
 
     public function devices()
     {
-        return $this->hasMany(Device::class, 'train_id');
+        // devices.car_id -> train_cars.id (sebelumnya salah memakai 'train_id')
+        return $this->hasMany(Device::class, 'car_id');
     }
 }

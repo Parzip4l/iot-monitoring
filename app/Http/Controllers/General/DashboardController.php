@@ -28,35 +28,15 @@ class DashboardController extends Controller
         ->get()
         ->keyBy(fn($log) => $log->broker_ip . ':' . $log->broker_port);
     
-    // Ambil semua device
-    $devices = Device::all();
+    // Status device dari devices.last_seen_at (definisi yang sama dengan realtime & scheduler).
+    // Sebelumnya dihitung dari status broker per IP:PORT, sehingga semua device di broker
+    // yang sama dianggap online walaupun device-nya sendiri mati.
+    $totalDevice   = Device::count();
+    $deviceOnline  = Device::online()->count();
+    $deviceOffline = $totalDevice - $deviceOnline;
 
-    $deviceOnline = 0;
-    $deviceOffline = 0;
-
-    foreach ($devices as $d) {
-        $key = $d->broker_ip . ':' . $d->broker_port;
-        if (isset($lastLogs[$key]) && $lastLogs[$key]->status === 'connected') {
-            $deviceOnline++;
-        } else {
-            $deviceOffline++;
-        }
-    }
-    
-    $totalDevice = $devices->count();
-
-    // Hitung kereta aktif (punya device online)
-    $keretaAktif = Device::whereIn('id', function ($query) {
-        $query->select('devices.id')
-            ->from('devices')
-            ->whereExists(function ($sub) {
-                $sub->select('id')
-                    ->from('broker_logs')
-                    ->whereRaw('broker_logs.broker_ip = devices.broker_ip')
-                    ->whereRaw('broker_logs.broker_port::text = devices.broker_port::text') // Hati-hati, ini spesifik PostgreSQL
-                    ->where('broker_logs.status', 'connected');
-            });
-    })->distinct('train_id')->count('train_id');
+    // Kereta aktif = kereta yang punya minimal 1 device online.
+    $keretaAktif = Device::online()->whereNotNull('train_id')->distinct()->count('train_id');
 
 
     // Status sistem: kalau semua broker gagal connect → Disconnected

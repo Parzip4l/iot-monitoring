@@ -22,7 +22,7 @@ class SensorThresholdController extends Controller
     public function create()
     {
         $devices = Device::all();
-        $sensorTypes = ['temperature', 'humidity', 'noise'];
+        $sensorTypes = ['temperature', 'humidity', 'noise', 'voltage'];
         return view('pages.sensorthreshold.create', compact('devices', 'sensorTypes'));
     }
 
@@ -47,7 +47,7 @@ class SensorThresholdController extends Controller
     public function edit(SensorThreshold $sensorThreshold)
     {
         $devices = Device::all();
-        $sensorTypes = ['temperature', 'humidity', 'noise'];
+        $sensorTypes = ['temperature', 'humidity', 'noise', 'voltage'];
         return view('pages.sensorthreshold.edit', compact('sensorThreshold','devices','sensorTypes'));
     }
 

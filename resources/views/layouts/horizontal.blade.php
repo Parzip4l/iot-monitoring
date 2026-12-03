@@ -3,7 +3,7 @@
         <div class="d-flex align-items-center">
             <!-- LOGO -->
             <div class="navbar-brand-box">
-                <a href="index" class="logo logo-dark">
+                <a href="{{ route('dashboard.index') }}" class="logo logo-dark">
                     <span class="logo-sm">
                         <img src="{{ URL::asset('logo.png') }}" alt="" height="30">
                     </span>
@@ -12,7 +12,7 @@
                     </span>
                 </a>
 
-                <a href="index" class="logo logo-light">
+                <a href="{{ route('dashboard.index') }}" class="logo logo-light">
                     <span class="logo-sm">
                         <img src="{{ URL::asset('logo.png') }}" alt="" height="30">
                     </span>

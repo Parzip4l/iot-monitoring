@@ -64,7 +64,6 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
             Route::get('/{device}/edit', [DeviceController::class, 'edit'])->name('device.edit');
             Route::put('/{device}', [DeviceController::class, 'update'])->name('device.update');
             Route::get('/log', [LogController::class, 'index'])->name('log.index');
-            Route::get('log/data', [LogController::class, 'getData'])->name('log.data');
             Route::delete('/{device}', [DeviceController::class, 'destroy'])->name('device.destroy');
         });
 
@@ -122,4 +121,5 @@ Route::middleware(['auth'])->group(function () {
 });
 
 Route::get('/', [App\Http\Controllers\HomeController::class, 'root']);
-Route::get('{any}', [App\Http\Controllers\HomeController::class, 'index'])->name('index');
+// Route catch-all '{any}' dihapus: sebelumnya merender blade view apa pun sesuai URL
+// untuk semua user login (melewati middleware role:admin). URL tak dikenal kini 404.
