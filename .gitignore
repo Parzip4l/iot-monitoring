@@ -18,6 +18,5 @@ yarn-error.log
 /.idea
 /.vscode
 
-# macOS & cache framework (dibuat otomatis, jangan di-commit)
+# macOS
 .DS_Store
-/bootstrap/cache/*.php

@@ -34,19 +34,60 @@ class PlatformTest extends TestCase
 
     // ---------- Subscriber MQTT ----------
 
-    public function test_subscriber_handles_messages_through_shared_ingest_service(): void
+    public function test_subscriber_decodes_device_json_like_old_node_subscriber(): void
     {
+        Device::create(['name' => 'D2', 'serial_number' => 'DEV-002', 'train_id' => Device::first()->train_id]);
         $cmd = app(MqttSubscribe::class);
         $ingest = app(SensorIngestService::class);
 
-        $this->assertSame(IngestResult::STORED, $cmd->handleMessage($ingest, 'lrt/s', 'DEV-001,25,60,4095,')->status);
-        $this->assertSame(IngestResult::UNKNOWN_DEVICE, $cmd->handleMessage($ingest, 'lrt/s', 'DEV-404,25,60,1,')->status);
-        $this->assertSame(IngestResult::INVALID_FORMAT, $cmd->handleMessage($ingest, 'lrt/s', 'rusak')->status);
+        $json = json_encode([
+            'time'    => '2025-11-27,10:00:00',
+            'DEV-001' => ['Temp' => 2550, 'Hum' => 6010, 'Noise' => 4095, 'Volt' => 2045],
+            'DEV-002' => ['Temp' => 2600, 'Hum' => 5500, 'Noise' => 0],
+            'DEV-404' => ['Temp' => 2600, 'Hum' => 5500, 'Noise' => 0],
+        ]);
 
-        // Pesan retained (pembacaan lama yang dikirim ulang broker) diabaikan.
-        $this->assertNull($cmd->handleMessage($ingest, 'lrt/s', 'DEV-001,25,60,1,', retained: true));
+        $this->assertSame(3, $cmd->handleMessage($ingest, 'lrt/gw1', $json));
 
+        $logs = MqttLog::orderBy('device_id')->get()->keyBy('device_id');
+        $this->assertCount(2, $logs); // DEV-404 tidak terdaftar
+        $this->assertEquals(25.5, $logs['DEV-001']->temperature);
+        $this->assertEquals(60.1, $logs['DEV-001']->humidity);
+        $this->assertEquals(105.0, $logs['DEV-001']->noise);
+        $this->assertEquals(499.39, $logs['DEV-001']->voltage);
+        $this->assertSame('2025-11-27 10:00:00', $logs['DEV-001']->timestamp);
+        $this->assertNull($logs['DEV-002']->voltage);
+        $this->assertSame('DEV-001,25.5,60.1,4095,2025-11-27 10:00:00,2045', $logs['DEV-001']->payload);
+
+        // Pesan rusak / retained diabaikan.
+        $this->assertSame(0, $cmd->handleMessage($ingest, 'lrt/gw1', '{"tanpa_time":1}'));
+        $this->assertSame(0, $cmd->handleMessage($ingest, 'lrt/gw1', $json, retained: true));
+    }
+
+    public function test_subscriber_keeps_only_latest_reading_per_interval(): void
+    {
+        MqttSetting::create(['topic' => 'lrt/gw1', 'interval' => 30]);
+        $cmd = app(MqttSubscribe::class);
+        $cmd->loadTopicIntervals();
+        $ingest = app(SensorIngestService::class);
+        $msg = fn($temp) => json_encode(['time' => '2025-11-27,10:00:00', 'DEV-001' => ['Temp' => $temp, 'Hum' => 6000, 'Noise' => 100]]);
+
+        $cmd->handleMessage($ingest, 'lrt/gw1', $msg(2000)); // pertama: langsung disimpan
+        $cmd->handleMessage($ingest, 'lrt/gw1', $msg(2100)); // dalam interval: ditahan
+        $cmd->handleMessage($ingest, 'lrt/gw1', $msg(2200)); // menggantikan yang ditahan
         $this->assertSame(1, MqttLog::count());
+
+        // Saat berhenti / interval lewat: hanya nilai terakhir yang disimpan.
+        $cmd->flushDue($ingest, force: true);
+        $this->assertSame(2, MqttLog::count());
+        $this->assertEquals(22.0, MqttLog::latest('id')->first()->temperature);
+    }
+
+    public function test_subscriber_still_accepts_legacy_csv(): void
+    {
+        $cmd = app(MqttSubscribe::class);
+        $cmd->handleMessage(app(SensorIngestService::class), 'lrt/s', 'DEV-001,25,60,4095,');
+
         $this->assertEquals(105.0, MqttLog::sole()->noise);
     }
 

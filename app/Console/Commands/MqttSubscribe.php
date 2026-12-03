@@ -6,6 +6,7 @@ use App\Models\General\BrokerLog;
 use App\Models\General\MqttSetting;
 use App\Services\Iot\IngestResult;
 use App\Services\Iot\SensorIngestService;
+use App\Support\Iot\DeviceJsonMessage;
 use Illuminate\Console\Command;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
@@ -23,6 +24,10 @@ use Throwable;
  *
  * - Topic dibaca dari mqtt_settings (+ IOT_MQTT_TOPICS) dan disinkronkan berkala,
  *   jadi topic baru dari halaman admin aktif tanpa restart.
+ * - Pesan JSON device ({"time":..., "<serial>":{"Temp","Hum","Noise"}}) diurai
+ *   seperti subscriber.js lama; format CSV lama tetap didukung.
+ * - Sama seperti subscriber.js: per sensor hanya NILAI TERAKHIR yang disimpan
+ *   setiap `interval` detik (kolom interval di mqtt_settings untuk topic tsb).
  * - Reconnect otomatis dengan backoff, status dicatat ke broker_logs.
  * - Heartbeat ditulis ke cache untuk health check.
  * - Berhenti dengan rapi pada SIGTERM/SIGINT (Supervisor stop/restart).
@@ -47,6 +52,15 @@ class MqttSubscribe extends Command
     private int $received = 0;
 
     private int $stored = 0;
+
+    /** @var array<string, array{topic: string, payload: string}> pembacaan terakhir per serial, menunggu disimpan */
+    private array $pending = [];
+
+    /** @var array<string, int> serial => unix time terakhir disimpan */
+    private array $lastStored = [];
+
+    /** @var array<string, int> topic => interval simpan (detik) */
+    private array $topicIntervals = [];
 
     public function handle(SensorIngestService $ingest): int
     {
@@ -89,6 +103,8 @@ class MqttSubscribe extends Command
                         return;
                     }
 
+                    $this->flushDue($ingest);
+
                     if (time() - $lastRefresh >= $refreshEvery) {
                         $lastRefresh = time();
                         $this->syncTopics($ingest);
@@ -119,6 +135,9 @@ class MqttSubscribe extends Command
             }
         }
 
+        // Simpan pembacaan yang masih menunggu sebelum keluar.
+        $this->flushDue($ingest, force: true);
+
         if ($wasConnected) {
             $this->logBroker($host, $port, 'disconnected');
         }
@@ -128,32 +147,90 @@ class MqttSubscribe extends Command
         return self::SUCCESS;
     }
 
-    /** Proses satu pesan MQTT. Public agar bisa diuji tanpa broker. */
-    public function handleMessage(SensorIngestService $ingest, string $topic, string $message, bool $retained = false): ?IngestResult
+    /**
+     * Terima satu pesan MQTT: urai lalu simpan ke antrean (nilai terakhir per serial).
+     * Public agar bisa diuji tanpa broker. Mengembalikan jumlah pembacaan yang diantrekan.
+     */
+    public function handleMessage(SensorIngestService $ingest, string $topic, string $message, bool $retained = false): int
     {
         // Pesan retained adalah pembacaan lama yang dikirim ulang broker setiap reconnect.
         if ($retained) {
-            return null;
+            return 0;
         }
 
         $this->received++;
 
-        try {
-            $result = $this->ingestWithReconnect($ingest, $topic, $message);
-        } catch (Throwable $e) {
-            report($e);
+        if (DeviceJsonMessage::looksLikeJson($message)) {
+            $payloads = DeviceJsonMessage::toCsvPayloads($message);
+            if ($payloads === null) {
+                Log::warning('Pesan MQTT bukan JSON valid / tanpa field "time", diabaikan', ['topic' => $topic, 'payload' => $message]);
 
-            return null;
+                return 0;
+            }
+        } else {
+            $serial = trim(explode(',', $message, 2)[0]);
+            $payloads = $serial === '' ? [] : [$serial => $message];
         }
 
-        if ($result->ok()) {
-            $this->stored++;
-        } elseif ($result->status !== IngestResult::INVALID_VALUES) {
-            // INVALID_VALUES sudah di-log oleh service.
-            Log::warning("Pesan MQTT diabaikan ({$result->status})", ['topic' => $topic, 'payload' => $message]);
+        foreach ($payloads as $serial => $payload) {
+            $this->pending[$serial] = ['topic' => $topic, 'payload' => $payload];
         }
 
-        return $result;
+        $this->flushDue($ingest);
+
+        return count($payloads);
+    }
+
+    /**
+     * Simpan pembacaan yang sudah melewati interval-nya (atau semua jika $force).
+     *
+     * @return array<string, IngestResult> serial => hasil
+     */
+    public function flushDue(SensorIngestService $ingest, bool $force = false): array
+    {
+        $results = [];
+        $now = time();
+
+        foreach ($this->pending as $serial => $item) {
+            $interval = $this->topicIntervals[$item['topic']] ?? (int) config('iot.default_interval_seconds', 30);
+
+            if (! $force && isset($this->lastStored[$serial]) && $now - $this->lastStored[$serial] < $interval) {
+                continue;
+            }
+
+            unset($this->pending[$serial]);
+            $this->lastStored[$serial] = $now;
+
+            try {
+                $result = $this->ingestWithReconnect($ingest, $item['topic'], $item['payload']);
+            } catch (Throwable $e) {
+                report($e);
+                continue;
+            }
+
+            if ($result->ok()) {
+                $this->stored++;
+            } elseif ($result->status !== IngestResult::INVALID_VALUES) {
+                // INVALID_VALUES sudah di-log oleh service.
+                Log::warning("Pembacaan MQTT diabaikan ({$result->status})", ['topic' => $item['topic'], 'payload' => $item['payload']]);
+            }
+
+            $results[$serial] = $result;
+        }
+
+        return $results;
+    }
+
+    /** Interval simpan per topic dari mqtt_settings (ambil yang terkecil bila topic dipakai beberapa baris). */
+    public function loadTopicIntervals(): void
+    {
+        $this->topicIntervals = MqttSetting::query()
+            ->whereNotNull('topic')
+            ->groupBy('topic')
+            ->selectRaw('topic, MIN(interval) AS interval')
+            ->pluck('interval', 'topic')
+            ->map(fn($v) => max(0, (int) $v))
+            ->all();
     }
 
     /** Topic aktif: mqtt_settings + IOT_MQTT_TOPICS. */
@@ -183,6 +260,7 @@ class MqttSubscribe extends Command
     {
         try {
             $desired = array_fill_keys($this->desiredTopics(), true);
+            $this->loadTopicIntervals();
         } catch (QueryException $e) {
             DB::reconnect();
             Log::warning('Gagal membaca mqtt_settings, topic tidak disinkronkan', ['error' => $e->getMessage()]);

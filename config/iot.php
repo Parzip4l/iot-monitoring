@@ -35,6 +35,24 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Format JSON dari device (dipakai subscriber MQTT bawaan)
+    |--------------------------------------------------------------------------
+    | Nama key per nilai di dalam objek sensor. Temp & Hum dibagi 100.
+    | Key tegangan BELUM dikonfirmasi dari pesan asli device: sesuaikan lewat
+    | IOT_JSON_VOLTAGE_KEYS (dipisah koma) bila berbeda.
+    */
+    'json_keys' => [
+        'temperature' => ['Temp'],
+        'humidity'    => ['Hum'],
+        'noise_raw'   => ['Noise'],
+        'voltage_raw' => array_filter(array_map('trim', explode(',', (string) env('IOT_JSON_VOLTAGE_KEYS', 'Volt,Voltage,Tegangan')))),
+    ],
+
+    /** Jeda kirim default per sensor (detik) jika topic tidak punya interval di mqtt_settings. */
+    'default_interval_seconds' => 30,
+
+    /*
+    |--------------------------------------------------------------------------
     | Validasi nilai sensor
     |--------------------------------------------------------------------------
     | Nilai di luar rentang fisik sensor ditolak (HTTP 422) supaya data rusak
