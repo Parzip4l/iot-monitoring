@@ -75,6 +75,12 @@ return [
     */
     'log_retention_days' => (int) env('IOT_LOG_RETENTION_DAYS', 0),
 
+    // Log aktivitas user (system_logs) & status broker (broker_logs).
+    // Kosong = ikut IOT_LOG_RETENTION_DAYS; 0 = tidak pernah menghapus.
+    // Baris status terakhir per broker selalu disimpan.
+    'system_log_retention_days' => is_numeric(env('IOT_SYSTEM_LOG_RETENTION_DAYS')) ? (int) env('IOT_SYSTEM_LOG_RETENTION_DAYS') : null,
+    'broker_log_retention_days' => is_numeric(env('IOT_BROKER_LOG_RETENTION_DAYS')) ? (int) env('IOT_BROKER_LOG_RETENTION_DAYS') : null,
+
     /*
     |--------------------------------------------------------------------------
     | Analytics
@@ -122,6 +128,10 @@ return [
         'scheduler_stale_minutes'   => 3,
         'subscriber_stale_seconds'  => 120,
         'failed_jobs_alert'         => (int) env('IOT_FAILED_JOBS_ALERT', 1),
+        // "degraded" bila sisa ruang disk aplikasi di bawah N persen. 0 = nonaktif.
+        'disk_min_free_percent'     => (int) env('IOT_DISK_MIN_FREE_PERCENT', 15),
+        // Folder yang dicek (default: folder aplikasi). Isi dengan folder data PostgreSQL bila beda disk.
+        'disk_path'                 => env('IOT_DISK_PATH'),
         // Webhook (format Slack/Teams/Discord-compatible {"text": ...}) untuk notifikasi watchdog.
         'alert_webhook_url'         => env('IOT_ALERT_WEBHOOK_URL'),
     ],

@@ -27,6 +27,7 @@ class HealthCheck
             'data'      => $this->data(),
             'queue'     => $this->queue(),
             'config'    => $this->config(),
+            'disk'      => $this->disk(),
         ];
 
         foreach ($this->subscribers() as $name => $check) {
@@ -105,6 +106,23 @@ class HealthCheck
         }
 
         return $this->pass('env '.app()->environment());
+    }
+
+    private function disk(): array
+    {
+        $path  = config('iot.health.disk_path') ?: base_path();
+        $total = @disk_total_space($path);
+        $free  = @disk_free_space($path);
+
+        if (! $total || $free === false) {
+            return $this->pass("ukuran disk {$path} tidak terbaca");
+        }
+
+        $pct    = round($free / $total * 100, 1);
+        $detail = sprintf('sisa %.1f GB dari %.1f GB (%s%%)', $free / 1073741824, $total / 1073741824, $pct);
+        $limit  = (int) config('iot.health.disk_min_free_percent', 15);
+
+        return ($limit <= 0 || $pct >= $limit) ? $this->pass($detail) : $this->fail($detail.", di bawah batas {$limit}%");
     }
 
     /** Satu check per subscriber MQTT bawaan yang pernah berjalan. */

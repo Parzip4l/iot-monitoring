@@ -27,7 +27,7 @@ class PlatformTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['services.ingest.key' => self::KEY]);
+        config(['services.ingest.key' => self::KEY, 'iot.health.disk_min_free_percent' => 0]);
         $train = \App\Models\TrainManagement\TrainConfig::create(['name' => 'T1']);
         Device::create(['name' => 'D1', 'serial_number' => 'DEV-001', 'train_id' => $train->id]);
     }
@@ -231,6 +231,47 @@ class PlatformTest extends TestCase
         $this->artisan('iot:watchdog')->assertSuccessful();   // pulih -> notifikasi
         Http::assertSentCount(2);
         Http::assertSent(fn($r) => str_contains($r['text'], 'normal kembali'));
+    }
+
+    public function test_health_flags_low_disk_space(): void
+    {
+        Cache::forever(HealthCheck::SCHEDULER_HEARTBEAT_KEY, now()->toIso8601String());
+        config(['iot.health.disk_min_free_percent' => 0]);
+        $this->assertTrue(app(HealthCheck::class)->run()['checks']['disk']['ok']);
+
+        config(['iot.health.disk_min_free_percent' => 101]);
+        $res = app(HealthCheck::class)->run();
+        $this->assertSame('degraded', $res['status']);
+        $this->assertFalse($res['checks']['disk']['ok']);
+    }
+
+    // ---------- Retensi log ----------
+
+    public function test_prune_cleans_system_and_broker_logs_but_keeps_last_broker_status(): void
+    {
+        config(['iot.log_retention_days' => 90]);
+        $old = now()->subDays(120);
+        $row = fn($ip, $at) => ['broker_ip' => $ip, 'broker_port' => 1883, 'status' => 'connected', 'connected_at' => $at, 'created_at' => $at, 'updated_at' => $at];
+
+        DB::table('system_logs')->insert([
+            ['action' => 'lama', 'created_at' => $old, 'updated_at' => $old],
+            ['action' => 'baru', 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        DB::table('broker_logs')->insert([
+            $row('10.0.0.1', $old->copy()->subDay()), $row('10.0.0.1', $old), $row('10.0.0.1', now()),
+            $row('10.0.0.2', $old->copy()->subDay()), $row('10.0.0.2', $old),   // broker yang sudah lama diam
+        ]);
+
+        $this->artisan('iot:prune-logs')->assertSuccessful();
+
+        $this->assertSame(['baru'], DB::table('system_logs')->pluck('action')->all());
+        $this->assertSame(1, DB::table('broker_logs')->where('broker_ip', '10.0.0.1')->count());
+        $this->assertSame(1, DB::table('broker_logs')->where('broker_ip', '10.0.0.2')->count());
+
+        config(['iot.system_log_retention_days' => 0]);   // 0 = simpan selamanya
+        DB::table('system_logs')->insert(['action' => 'lama2', 'created_at' => $old, 'updated_at' => $old]);
+        $this->artisan('iot:prune-logs')->assertSuccessful();
+        $this->assertSame(2, DB::table('system_logs')->count());
     }
 
     // ---------- helpers ----------
