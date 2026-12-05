@@ -64,6 +64,23 @@ class PlatformTest extends TestCase
         $this->assertSame(0, $cmd->handleMessage($ingest, 'lrt/gw1', $json, retained: true));
     }
 
+    public function test_device_json_with_string_values_and_placeholder_voltage(): void
+    {
+        // Format firmware Desember 2026: nilai string, Volt berisi teks pengganti, ada field GPS kosong.
+        $msg = '{"DEV-001":{"Temp":"2210","Hum":"5870","Noise":"0","Volt":"volt","longitude":"","Latitude":""},"time":"2026-12-04,10:12:29"}';
+        $this->assertSame(['DEV-001' => 'DEV-001,22.1,58.7,0,2026-12-04 10:12:29'], \App\Support\Iot\DeviceJsonMessage::toCsvPayloads($msg));
+
+        $cmd = app(MqttSubscribe::class);
+        $ingest = app(SensorIngestService::class);
+        $this->assertSame(1, $cmd->handleMessage($ingest, 'sensor/lrt2', $msg));
+        $cmd->flushDue($ingest, true);
+
+        $log = MqttLog::sole();
+        $this->assertEquals(22.1, $log->temperature);
+        $this->assertEquals(58.7, $log->humidity);
+        $this->assertNull($log->voltage);
+    }
+
     public function test_subscriber_keeps_only_latest_reading_per_interval(): void
     {
         MqttSetting::create(['topic' => 'lrt/gw1', 'interval' => 30]);

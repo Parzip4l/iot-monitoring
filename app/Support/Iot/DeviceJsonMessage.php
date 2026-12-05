@@ -50,8 +50,10 @@ final class DeviceJsonMessage
                 $timestamp,
             ];
 
+            // Tegangan opsional. Teks pengganti dari firmware ("volt", "volt2", "")
+            // dianggap belum ada, supaya suhu/kelembapan/noise tetap tersimpan.
             $voltage = self::raw($sensor, $keys['voltage_raw']);
-            if ($voltage !== '') {
+            if (is_numeric($voltage)) {
                 $fields[] = $voltage;
             }
 
