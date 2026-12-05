@@ -53,7 +53,7 @@ class DashboardController extends Controller
 
     // 💡 PENAMBAHAN KODE DI SINI
     // Ambil semua data kereta untuk slider di view
-    $trains = TrainConfig::all();
+    $trains = TrainConfig::all()->sortBy('name', SORT_NATURAL)->values();
     $alertTerbaru = Anomaly::with(['device', 'device.train', 'device.cars'])
         ->latest()
         ->take(10)
@@ -63,6 +63,7 @@ class DashboardController extends Controller
         'keretaAktif'   => $keretaAktif,
         'deviceOnline'  => $deviceOnline,
         'deviceOffline' => $deviceOffline,
+        'totalDevice'   => $totalDevice,
         'statusSistem'  => $statusSistem,
         'trains'        => $trains,
         'alertTerbaru' => $alertTerbaru,
