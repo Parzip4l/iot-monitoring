@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\General\Anomaly;
 use App\Models\General\Device;
 use App\Models\General\MqttLog;
+use App\Models\General\SensorThreshold;
 use App\Models\TrainManagement\TrainConfig;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ class AnalyticsController extends Controller
     {
         // Bisa juga ambil device list untuk filter dropdown
         $devices = Device::all();
-        $trains = TrainConfig::all();
+        $trains = TrainConfig::all()->sortBy('name', SORT_NATURAL)->values();
         return view('pages.dashboard.analytics', compact('devices','trains'));
     }
 
@@ -45,7 +46,8 @@ class AnalyticsController extends Controller
         // (sebelumnya "Semua" selalu menghasilkan data kosong).
         $devices = Device::query()
             ->when($request->filled('train_id'), fn($q) => $q->where('train_id', $request->train_id))
-            ->get(['id', 'serial_number']);
+            ->with(['train:id,name', 'cars:id,car_number'])
+            ->get(['id', 'serial_number', 'train_id', 'car_id']);
 
         $useRollup = $start->diffInDays($end) >= config('iot.rollup_min_days', 2);
 
@@ -64,7 +66,9 @@ class AnalyticsController extends Controller
 
             // KPI dihitung di database, bukan dengan memuat semua baris ke PHP.
             $kpi = $logQuery->clone()
-                ->selectRaw('COUNT(*) AS total, AVG(temperature) AS t, AVG(humidity) AS h, AVG(noise) AS n')
+                ->selectRaw('COUNT(*) AS total, AVG(temperature) AS t, AVG(humidity) AS h, AVG(noise) AS n,
+                    MIN(temperature) AS t_min, MAX(temperature) AS t_max, MIN(humidity) AS h_min, MAX(humidity) AS h_max,
+                    MIN(noise) AS n_min, MAX(noise) AS n_max')
                 ->first();
 
             [$logs, $bucketSeconds] = $this->chartRows($logQuery, (int) $kpi->total, $devices->count(), $start, $end);
@@ -94,6 +98,21 @@ class AnalyticsController extends Controller
             'avg_noise'       => round((float) $kpi->n, 2),
             'anomaly_count'   => $anomalyCount,
             'anomaly_pie'     => $anomalyPieData,
+            // Jumlah (bukan persen) per sensor & jumlah kejadian offline.
+            'anomaly_by_sensor' => collect(['temperature', 'humidity', 'noise'])->mapWithKeys(fn($c) => [$c => (int) ($bySensor[$c] ?? 0)]),
+            'anomaly_offline' => $anomalyQuery->clone()->where('type', Anomaly::TYPE_OFFLINE)->count(),
+            'range_stats'     => [
+                'temperature' => ['min' => $this->num($kpi->t_min), 'max' => $this->num($kpi->t_max)],
+                'humidity'    => ['min' => $this->num($kpi->h_min), 'max' => $this->num($kpi->h_max)],
+                'noise'       => ['min' => $this->num($kpi->n_min), 'max' => $this->num($kpi->n_max)],
+            ],
+            // Info kereta/gerbong per serial untuk label grafik & tabel.
+            'devices'         => $devices->mapWithKeys(fn($d) => [$d->serial_number => [
+                'train_id' => $d->train_id,
+                'train'    => $d->train->name ?? 'Tanpa kereta',
+                'car'      => $d->cars->car_number ?? null,
+            ]]),
+            'thresholds'      => $this->commonThresholds($devices->pluck('id')),
             'logs'            => $logs,
             'total_points'    => (int) $kpi->total,
             // null = data mentah; angka = data dirata-rata per N detik
@@ -158,7 +177,9 @@ class AnalyticsController extends Controller
         $weighted = fn($col) => "SUM({$col}_avg * samples) / NULLIF(SUM(samples), 0)";
 
         $kpi = $base->clone()
-            ->selectRaw("COALESCE(SUM(samples), 0) AS total, {$weighted('temperature')} AS t, {$weighted('humidity')} AS h, {$weighted('noise')} AS n")
+            ->selectRaw("COALESCE(SUM(samples), 0) AS total, {$weighted('temperature')} AS t, {$weighted('humidity')} AS h, {$weighted('noise')} AS n,
+                MIN(temperature_min) AS t_min, MAX(temperature_max) AS t_max, MIN(humidity_min) AS h_min, MAX(humidity_max) AS h_max,
+                MIN(noise_min) AS n_min, MAX(noise_max) AS n_max")
             ->first();
 
         $bucket = $this->pickBucket($deviceCount, $start, $end, 3600);
@@ -178,6 +199,29 @@ class AnalyticsController extends Controller
             ]);
 
         return [$kpi, $rows, $bucket];
+    }
+
+    private function num($v): ?float
+    {
+        return $v === null ? null : round((float) $v, 2);
+    }
+
+    /**
+     * Batas per sensor bila sama untuk semua device yang punya batas di cakupan ini
+     * (dipakai sebagai garis batas di grafik); null jika berbeda-beda atau tidak ada.
+     */
+    private function commonThresholds($deviceIds): array
+    {
+        $rows = SensorThreshold::whereIn('device_id', $deviceIds->map(fn($id) => (string) $id))->get(['sensor_type', 'min_value', 'max_value']);
+
+        return collect(['temperature', 'humidity', 'noise'])->mapWithKeys(function ($sensor) use ($rows) {
+            $set = $rows->where('sensor_type', $sensor)->map(fn($r) => [
+                'min' => $r->min_value !== null ? (float) $r->min_value : null,
+                'max' => $r->max_value !== null ? (float) $r->max_value : null,
+            ])->unique(fn($v) => json_encode($v));
+
+            return [$sensor => $set->count() === 1 ? $set->first() : null];
+        })->all();
     }
 
     /** Bucket terkecil (>= $minimum) yang membuat jumlah titik <= batas. */
