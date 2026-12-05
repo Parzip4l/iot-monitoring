@@ -34,5 +34,6 @@ Route::middleware('ingest.key')->group(function () {
 Route::middleware(['web', 'ingest.key:allow_session'])->group(function () {
     Route::get('/monitoring/realtime', [MqttController::class, 'realtime']);
     Route::get('/monitoring/summary', [MqttController::class, 'summaryByTrain']);
+    Route::get('/monitoring/board', [MqttController::class, 'board']);
     Route::get('/alerts/latest', [MqttController::class, 'latestAlerts']);
 });

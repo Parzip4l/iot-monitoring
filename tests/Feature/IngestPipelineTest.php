@@ -183,9 +183,26 @@ class IngestPipelineTest extends TestCase
         $this->actingAs($this->user())
             ->get('/dashboard')
             ->assertOk()
-            ->assertViewHas('deviceOnline', 1)
-            ->assertViewHas('deviceOffline', 1)
-            ->assertViewHas('keretaAktif', 1);
+            ->assertViewHas('board', fn($b) => $b['summary']['online'] === 1 && $b['summary']['offline'] === 1);
+    }
+
+    public function test_realtime_board_flags_out_of_range_and_offline_sensors(): void
+    {
+        \App\Models\General\SensorThreshold::create(['device_id' => (string) $this->dev1->id, 'sensor_type' => 'temperature', 'min_value' => 18, 'max_value' => 35]);
+        $this->ingest('DEV-001,38.2,55,2048,2026-12-05 10:00:00')->assertSuccessful();
+
+        $res = $this->actingAs($this->user())->getJson('/api/monitoring/board')->assertOk();
+
+        $devices = collect($res->json('trains'))->flatMap(fn($t) => $t['devices'])->keyBy('serial');
+        $this->assertSame('alert', $devices['DEV-001']['status']);
+        $this->assertSame(['temperature'], $devices['DEV-001']['breaches']);
+        $this->assertEquals(38.2, $devices['DEV-001']['reading']['values']['temperature']['value']);
+        $this->assertSame('offline', $devices['DEV-002']['status']);
+        $this->assertSame(['total' => 2, 'online' => 1, 'offline' => 1, 'alert' => 1], collect($res->json('summary'))->only(['total', 'online', 'offline', 'alert'])->all());
+        $this->assertSame(1, $res->json('summary.anomalies_today'));
+
+        // Filter per kereta tetap bekerja.
+        $this->getJson('/api/monitoring/board?train_id=999999')->assertOk()->assertJsonPath('summary.total', 0);
     }
 
     // ---------- Analytics, report, retensi ----------

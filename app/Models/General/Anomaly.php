@@ -21,9 +21,9 @@ class Anomaly extends Model
     public const TYPE_OFFLINE   = 'offline';
 
     private const SENSOR_LABELS = [
-        'temperature' => ['Temperature', '°C'],
-        'humidity'    => ['Humidity', '%'],
-        'noise'       => ['Noise', 'dB'],
+        'temperature' => ['Suhu', ' °C'],
+        'humidity'    => ['Kelembapan', '%'],
+        'noise'       => ['Kebisingan', ' dB'],
         'voltage'     => ['Tegangan', ' V'],
     ];
 
@@ -35,16 +35,24 @@ class Anomaly extends Model
         }
 
         [$label, $unit] = self::SENSOR_LABELS[$this->sensor_type] ?? [ucfirst((string) $this->sensor_type), ''];
-        $value = rtrim(rtrim(number_format((float) $this->value, 2, '.', ''), '0'), '.');
+        $value = self::num($this->value);
 
         if ($this->max_value !== null && $this->value > $this->max_value) {
-            return "{$label} {$value}{$unit} melebihi batas maks {$this->max_value}{$unit}";
+            return "{$label} {$value}{$unit} melebihi batas maks ".self::num($this->max_value).$unit;
         }
         if ($this->min_value !== null && $this->value < $this->min_value) {
-            return "{$label} {$value}{$unit} di bawah batas min {$this->min_value}{$unit}";
+            return "{$label} {$value}{$unit} di bawah batas min ".self::num($this->min_value).$unit;
         }
 
         return "{$label} {$value}{$unit} di luar batas";
+    }
+
+    /** Angka gaya Indonesia tanpa nol berlebih: 38.20 -> "38,2", 85.00 -> "85". */
+    private static function num(mixed $v): string
+    {
+        $s = number_format((float) $v, 1, ',', '');
+
+        return str_ends_with($s, ',0') ? substr($s, 0, -2) : $s;
     }
 
     public function device()

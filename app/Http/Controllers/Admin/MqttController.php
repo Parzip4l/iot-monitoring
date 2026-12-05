@@ -88,6 +88,14 @@ class MqttController extends Controller
         ]);
     }
 
+    /** Status & pembacaan terakhir tiap sensor untuk halaman Monitoring Realtime. */
+    public function board(Request $request, \App\Services\Iot\RealtimeBoard $board)
+    {
+        $trainId = $request->integer('train_id') ?: null;
+
+        return response()->json($board->build($trainId));
+    }
+
     public function summaryByTrain(Request $request)
     {
         $trainId = $request->query('train_id');
