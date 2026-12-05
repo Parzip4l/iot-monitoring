@@ -42,6 +42,7 @@
 
         .train-slider { position:relative; overflow:hidden; padding:0 44px; }
         .train-slider .swiper-wrapper { align-items:flex-start; transition-property:transform, height; }
+        .train-slider .swiper-slide { height:auto; }
         .train-slider .swiper-button-prev, .train-slider .swiper-button-next { color:var(--mut); width:34px; height:34px; border:1px solid var(--line); border-radius:50%; background:var(--bs-body-bg); }
         .train-slider .swiper-button-prev::after, .train-slider .swiper-button-next::after { font-size:14px; font-weight:700; }
         .train-slider .swiper-button-prev { left:0; } .train-slider .swiper-button-next { right:0; }
