@@ -221,6 +221,13 @@ class IngestPipelineTest extends TestCase
         $this->assertSame(10, $res->json('total_points'));
         $this->assertNull($res->json('bucket_seconds'));
         $this->assertCount(10, $res->json('logs'));
+
+        // Ringkasan per sensor: satu baris per device, yang punya data berisi rata-rata.
+        $summary = collect($res->json('sensor_summary'))->keyBy('serial');
+        $this->assertSame(['DEV-001', 'DEV-002'], $summary->keys()->sort()->values()->all());
+        $this->assertSame(10, $summary['DEV-001']['samples']);
+        $this->assertNotNull($summary['DEV-001']['temperature']['avg']);
+        $this->assertNull($summary['DEV-002']['temperature']['avg']);
     }
 
     public function test_analytics_aggregates_large_ranges(): void

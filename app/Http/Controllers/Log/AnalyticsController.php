@@ -113,6 +113,7 @@ class AnalyticsController extends Controller
                 'car'      => $d->cars->car_number ?? null,
             ]]),
             'thresholds'      => $this->commonThresholds($devices->pluck('id')),
+            'sensor_summary'  => $this->sensorSummary($devices, $useRollup, $start, $end),
             'logs'            => $logs,
             'total_points'    => (int) $kpi->total,
             // null = data mentah; angka = data dirata-rata per N detik
@@ -199,6 +200,72 @@ class AnalyticsController extends Controller
             ]);
 
         return [$kpi, $rows, $bucket];
+    }
+
+    /**
+     * Satu baris per sensor: rata-rata/min/maks tiap nilai, jumlah anomali (di luar batas
+     * & offline) dan data terakhir; diurutkan dari yang paling perlu perhatian.
+     */
+    private function sensorSummary($devices, bool $useRollup, Carbon $start, Carbon $end): array
+    {
+        $serials = $devices->pluck('serial_number');
+
+        if ($useRollup) {
+            $w = fn($c) => "SUM({$c}_avg * samples) / NULLIF(SUM(samples), 0) AS {$c}_avg, MIN({$c}_min) AS {$c}_min, MAX({$c}_max) AS {$c}_max";
+            $stats = DB::table('sensor_rollups_hourly')
+                ->whereIn('device_id', $serials)
+                ->whereBetween('bucket', [$start->copy()->startOfHour(), $end])
+                ->groupBy('device_id')
+                ->selectRaw("device_id, SUM(samples) AS samples, {$w('temperature')}, {$w('humidity')}, {$w('noise')}")
+                ->get()->keyBy('device_id');
+        } else {
+            $r = fn($c) => "AVG({$c}) AS {$c}_avg, MIN({$c}) AS {$c}_min, MAX({$c}) AS {$c}_max";
+            $stats = MqttLog::query()
+                ->whereIn('device_id', $serials)
+                ->whereBetween('created_at', [$start, $end])
+                ->groupBy('device_id')
+                ->selectRaw("device_id, COUNT(*) AS samples, {$r('temperature')}, {$r('humidity')}, {$r('noise')}")
+                ->get()->keyBy('device_id');
+        }
+
+        $anomalies = Anomaly::query()
+            ->whereIn('device_id', $devices->pluck('id'))
+            ->whereBetween('created_at', [$start, $end])
+            ->groupBy('device_id', 'type')
+            ->selectRaw('device_id, type, COUNT(*) AS c')
+            ->get()
+            ->groupBy('device_id');
+
+        $lastSeen = Device::whereIn('id', $devices->pluck('id'))->pluck('last_seen_at', 'id');
+
+        return $devices->map(function (Device $d) use ($stats, $anomalies, $lastSeen) {
+            $st = $stats->get($d->serial_number);
+            $an = $anomalies->get($d->id, collect());
+            $metric = fn($c) => [
+                'avg' => $this->num($st->{"{$c}_avg"} ?? null),
+                'min' => $this->num($st->{"{$c}_min"} ?? null),
+                'max' => $this->num($st->{"{$c}_max"} ?? null),
+            ];
+
+            return [
+                'serial'      => $d->serial_number,
+                'train'       => $d->train->name ?? 'Tanpa kereta',
+                'car'         => $d->cars->car_number ?? null,
+                'samples'     => (int) ($st->samples ?? 0),
+                'temperature' => $metric('temperature'),
+                'humidity'    => $metric('humidity'),
+                'noise'       => $metric('noise'),
+                'threshold'   => (int) $an->where('type', Anomaly::TYPE_THRESHOLD)->sum('c'),
+                'offline'     => (int) $an->where('type', Anomaly::TYPE_OFFLINE)->sum('c'),
+                'last_seen'   => $lastSeen[$d->id]?->toIso8601String(),
+            ];
+        })
+            ->sortBy([
+                fn($a, $b) => ($b['threshold'] + $b['offline']) <=> ($a['threshold'] + $a['offline']),
+                fn($a, $b) => strnatcmp($a['train'].' '.$a['serial'], $b['train'].' '.$b['serial']),
+            ])
+            ->values()
+            ->all();
     }
 
     private function num($v): ?float

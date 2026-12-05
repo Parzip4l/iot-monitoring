@@ -2,8 +2,6 @@
 @section('title', 'Analytics IoT')
 @section('css')
     <link href="{{ URL::asset('build/libs/apexcharts/apexcharts.css') }}" rel="stylesheet" type="text/css" />
-    <link href="{{ URL::asset('build/libs/datatables.net-bs4/css/dataTables.bootstrap4.min.css') }}" rel="stylesheet" type="text/css" />
-    <link href="{{ URL::asset('build/libs/datatables.net-responsive-bs4/css/responsive.bootstrap4.min.css') }}" rel="stylesheet" type="text/css" />
     <style>
         .an { --ok:#16a34a; --bad:#dc2626; --bad-bg:rgba(220,38,38,.09); --off:#6b7280; --off-bg:rgba(107,114,128,.12);
               --line:var(--bs-border-color); --mut:var(--bs-secondary-color); }
@@ -63,7 +61,15 @@
         .an-table th.n { text-align:right; }
         .an-table .src { font-weight:600; }
         .an-table .dev { color:var(--mut); font-size:12px; }
-        .an .dataTables_wrapper .dataTables_info, .an .dataTables_wrapper .dataTables_length, .an .dataTables_wrapper .dataTables_filter { color:var(--mut); font-size:13px; }
+        .an-sum td.n b { font-weight:600; }
+        .an-sum td.n small { display:block; color:var(--mut); font-size:11.5px; }
+        .an-sum .cnt { display:inline-block; min-width:28px; text-align:center; border-radius:999px; padding:2px 8px; font-weight:600; font-size:12.5px; }
+        .an-sum .cnt.bad { color:#dc2626; background:rgba(220,38,38,.09); }
+        .an-sum .cnt.off { color:#4b5563; background:rgba(107,114,128,.14); }
+        .an-sum .cnt.zero { color:var(--mut); }
+        .an-sum .seen { white-space:nowrap; color:var(--mut); font-size:12.5px; }
+        .an-sum .seen.stale { color:#b45309; }
+        .an-empty { padding:24px; text-align:center; color:var(--mut); }
 
         @media (max-width:767.98px) {
             .an-period { margin-left:0; text-align:left; }
@@ -169,22 +175,27 @@
             </div>
         </div>
 
-        {{-- ===== Tabel ===== --}}
+        {{-- ===== Ringkasan per sensor ===== --}}
         <div class="card">
             <div class="card-body">
-                <div class="an-head"><div><h4>Log sensor</h4><div class="sub" id="table-sub">Data terbaru di atas</div></div></div>
+                <div class="an-head">
+                    <div><h4>Ringkasan per sensor</h4><div class="sub">Periode terpilih · sensor dengan anomali terbanyak di atas</div></div>
+                    <a class="btn btn-sm btn-light" id="download-raw" href="#"><i class="mdi mdi-download me-1"></i>Unduh data mentah (CSV)</a>
+                </div>
                 <div class="table-responsive">
-                    <table id="iot-log-table" class="table an-table dt-responsive nowrap" style="width:100%">
+                    <table class="table an-table an-sum mb-0">
                         <thead>
                             <tr>
-                                <th>Waktu</th>
                                 <th>Kereta · Gerbong</th>
                                 <th class="n">Suhu (°C)</th>
                                 <th class="n">Kelembapan (%)</th>
                                 <th class="n">Kebisingan (dB)</th>
+                                <th class="n">Di luar batas</th>
+                                <th class="n">Offline</th>
+                                <th>Data terakhir</th>
                             </tr>
                         </thead>
-                        <tbody></tbody>
+                        <tbody id="sensor-summary"><tr><td colspan="7" class="an-empty">Memuat…</td></tr></tbody>
                     </table>
                 </div>
             </div>
@@ -197,10 +208,6 @@
 @section('scripts')
 <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
 <script src="{{ URL::asset('build/libs/apexcharts/apexcharts.min.js') }}"></script>
-<script src="{{ URL::asset('build/libs/datatables.net/js/jquery.dataTables.min.js') }}"></script>
-<script src="{{ URL::asset('build/libs/datatables.net-bs4/js/dataTables.bootstrap4.min.js') }}"></script>
-<script src="{{ URL::asset('build/libs/datatables.net-responsive/js/dataTables.responsive.min.js') }}"></script>
-<script src="{{ URL::asset('build/libs/datatables.net-responsive-bs4/js/responsive.bootstrap4.min.js') }}"></script>
 
 <script>
 {
@@ -220,7 +227,7 @@
     const fmtDate = (s) => new Date(s.replace(' ', 'T')).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
     const bucketText = (sec) => { const m = sec / 60; return m >= 60 ? `${m / 60} jam` : `${m} menit`; };
 
-    let chart, table, data = null, metric = 'temperature';
+    let chart, data = null, metric = 'temperature';
 
     function place(serial) {
         const d = data?.devices?.[serial];
@@ -327,23 +334,34 @@
             <p class="note">Di luar batas = nilai melewati threshold sensor. Offline = sensor berhenti mengirim data.</p>`;
     }
 
-    function renderTable() {
-        table.clear();
-        table.rows.add((data.logs || []).slice().reverse().map(l => {
-            const serial = l.device?.serial_number ?? '–';
-            const p = place(serial);
-            const ts = String(l.timestamp).replace(' ', 'T');
-            return {
-                ts,
-                time: new Date(ts).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: data.bucket_seconds ? undefined : '2-digit' }),
-                where: `<div class="src">${esc(p.train)}${p.car ? ' · Gerbong ' + esc(p.car) : ''}</div><div class="dev">${esc(serial)}</div>`,
-                temperature: fmt(l.temperature, 2), humidity: fmt(l.humidity, 2), noise: fmt(l.noise, 2),
-            };
-        }));
-        table.draw();
-        $('table-sub').textContent = data.bucket_seconds
-            ? `Rata-rata per ${bucketText(data.bucket_seconds)} per sensor · data terbaru di atas`
-            : 'Data mentah · data terbaru di atas';
+    const ago = (iso) => {
+        if (!iso) return 'belum pernah';
+        const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+        if (m < 1) return 'baru saja';
+        if (m < 60) return m + ' mnt lalu';
+        if (m < 1440) return Math.floor(m / 60) + ' jam lalu';
+        return Math.floor(m / 1440) + ' hari lalu';
+    };
+
+    function renderSummary() {
+        const rows = data.sensor_summary || [];
+        const cell = (v, unit) => v.avg === null
+            ? '<td class="n">–</td>'
+            : `<td class="n"><b>${fmt(v.avg)}</b><small>${fmt(v.min)} – ${fmt(v.max)}</small></td>`;
+        const cnt = (n, cls) => `<span class="cnt ${n ? cls : 'zero'}">${fmt(n, 0)}</span>`;
+        $('sensor-summary').innerHTML = rows.length ? rows.map(r => {
+            const stale = !r.last_seen || (Date.now() - new Date(r.last_seen).getTime()) > 10 * 60000;
+            return `<tr>
+                <td><div class="src">${esc(r.train)}${r.car ? ' · Gerbong ' + esc(r.car) : ''}</div><div class="dev">${esc(r.serial)}</div></td>
+                ${cell(r.temperature)}${cell(r.humidity)}${cell(r.noise)}
+                <td class="n">${cnt(r.threshold, 'bad')}</td><td class="n">${cnt(r.offline, 'off')}</td>
+                <td class="seen ${stale ? 'stale' : ''}" title="${esc(r.last_seen ?? '')}">${esc(ago(r.last_seen))}</td></tr>`;
+        }).join('') : '<tr><td colspan="7" class="an-empty">Belum ada sensor untuk kereta ini.</td></tr>';
+
+        const url = new URL("{{ route('reports.range.download') }}", location.origin);
+        url.searchParams.set('from', $('start-date').value);
+        url.searchParams.set('to', $('end-date').value);
+        $('download-raw').href = url.toString();
     }
 
     async function loadAnalytics() {
@@ -361,7 +379,7 @@
             renderKpi();
             renderChart();
             renderAnomalies();
-            renderTable();
+            renderSummary();
         } catch (err) {
             console.error(err);
             $('analytics-note').textContent = 'Gagal memuat data. Coba muat ulang halaman.';
@@ -379,22 +397,6 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-        table = window.jQuery('#iot-log-table').DataTable({
-            responsive: true,
-            order: [],
-            pageLength: 10,
-            columns: [
-                { data: 'time', render: (v, type, row) => type === 'sort' ? row.ts : v },
-                { data: 'where' },
-                { data: 'temperature', className: 'n' }, { data: 'humidity', className: 'n' }, { data: 'noise', className: 'n' },
-            ],
-            language: {
-                search: 'Cari:', lengthMenu: 'Tampilkan _MENU_ baris', info: '_START_–_END_ dari _TOTAL_ baris',
-                infoEmpty: 'Tidak ada data', infoFiltered: '(disaring dari _MAX_)', zeroRecords: 'Tidak ada data yang cocok',
-                emptyTable: 'Tidak ada data pada periode ini', paginate: { previous: '‹', next: '›' },
-            },
-        });
-
         chart = new ApexCharts($('iot-chart'), {
             chart: { type: 'line', height: 360, fontFamily: 'inherit', animations: { enabled: false },
                      zoom: { type: 'x', enabled: true, autoScaleYaxis: false },
