@@ -172,8 +172,9 @@ class MqttSubscribe extends Command
             $payloads = $serial === '' ? [] : [$serial => $message];
         }
 
+        // Kunci antrean = topic + nama sensor: nama yang sama di kereta lain tidak saling menimpa.
         foreach ($payloads as $serial => $payload) {
-            $this->pending[$serial] = ['topic' => $topic, 'payload' => $payload];
+            $this->pending["{$topic}|{$serial}"] = ['topic' => $topic, 'payload' => $payload];
         }
 
         $this->flushDue($ingest);
@@ -184,22 +185,22 @@ class MqttSubscribe extends Command
     /**
      * Simpan pembacaan yang sudah melewati interval-nya (atau semua jika $force).
      *
-     * @return array<string, IngestResult> serial => hasil
+     * @return array<string, IngestResult> "topic|serial" => hasil
      */
     public function flushDue(SensorIngestService $ingest, bool $force = false): array
     {
         $results = [];
         $now = time();
 
-        foreach ($this->pending as $serial => $item) {
+        foreach ($this->pending as $key => $item) {
             $interval = $this->topicIntervals[$item['topic']] ?? (int) config('iot.default_interval_seconds', 30);
 
-            if (! $force && isset($this->lastStored[$serial]) && $now - $this->lastStored[$serial] < $interval) {
+            if (! $force && isset($this->lastStored[$key]) && $now - $this->lastStored[$key] < $interval) {
                 continue;
             }
 
-            unset($this->pending[$serial]);
-            $this->lastStored[$serial] = $now;
+            unset($this->pending[$key]);
+            $this->lastStored[$key] = $now;
 
             try {
                 $result = $this->ingestWithReconnect($ingest, $item['topic'], $item['payload']);
@@ -215,7 +216,7 @@ class MqttSubscribe extends Command
                 Log::warning("Pembacaan MQTT diabaikan ({$result->status})", ['topic' => $item['topic'], 'payload' => $item['payload']]);
             }
 
-            $results[$serial] = $result;
+            $results[$key] = $result;
         }
 
         return $results;

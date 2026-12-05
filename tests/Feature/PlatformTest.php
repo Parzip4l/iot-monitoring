@@ -81,6 +81,41 @@ class PlatformTest extends TestCase
         $this->assertNull($log->voltage);
     }
 
+    public function test_same_sensor_name_on_different_trains_maps_to_separate_devices(): void
+    {
+        $train = Device::first()->train_id;
+        Device::create(['name' => 'K6-1', 'serial_number' => 'lrt6:train1-1', 'topic' => 'sensor/lrt6', 'train_id' => $train]);
+        Device::create(['name' => 'K2-1', 'serial_number' => 'lrt2:train1-1', 'topic' => 'sensor/lrt2', 'train_id' => $train]);
+        $msg = fn($temp) => '{"train1-1":{"Temp":"'.$temp.'","Hum":"5000","Noise":"0","Volt":"volt"},"time":"2026-12-05,09:45:00"}';
+
+        $cmd = app(MqttSubscribe::class);
+        $ingest = app(SensorIngestService::class);
+        $cmd->handleMessage($ingest, 'sensor/lrt6', $msg(2240));
+        $cmd->handleMessage($ingest, 'sensor/lrt2', $msg(2550));   // nama sama, kereta lain: tidak menimpa
+        $cmd->handleMessage($ingest, 'sensor/lrt1', $msg(2990));   // kereta yang belum didaftarkan
+        $cmd->flushDue($ingest, force: true);
+
+        $logs = MqttLog::get()->keyBy('device_id');
+        $this->assertSame(['lrt2:train1-1', 'lrt6:train1-1'], $logs->keys()->sort()->values()->all());
+        $this->assertEquals(22.4, $logs['lrt6:train1-1']->temperature);
+        $this->assertEquals(25.5, $logs['lrt2:train1-1']->temperature);
+    }
+
+    public function test_plain_sensor_name_only_accepted_from_its_own_topic(): void
+    {
+        Device::create(['name' => 'lrv 3', 'serial_number' => 'train1-4', 'topic' => 'sensor/lrt3', 'train_id' => Device::first()->train_id]);
+        $ingest = app(SensorIngestService::class);
+        $payload = 'train1-4,22.7,56.3,867,2026-12-05 09:46:02';
+
+        // subscriber.js lama mengirim semua sensor dalam satu pesan: train1-4 dari lrt2 bukan milik device ini.
+        $this->assertSame(IngestResult::UNKNOWN_DEVICE, $ingest->ingest('sensor/lrt2', $payload)->status);
+        $this->assertSame(IngestResult::STORED, $ingest->ingest('sensor/lrt3', $payload)->status);
+
+        // Device tanpa topic (data lama / input manual) tetap menerima dari topic mana pun.
+        $this->assertSame(IngestResult::STORED, $ingest->ingest('lrt/sensor', 'DEV-001,25,60,100,2026-12-05 09:46:02')->status);
+        $this->assertSame(2, MqttLog::count());
+    }
+
     public function test_subscriber_keeps_only_latest_reading_per_interval(): void
     {
         MqttSetting::create(['topic' => 'lrt/gw1', 'interval' => 30]);

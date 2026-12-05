@@ -22,7 +22,7 @@ class SensorIngestService
             return IngestResult::invalidFormat();
         }
 
-        $device = Device::where('serial_number', $reading->serial)->first(['id', 'serial_number', 'train_id']);
+        $device = $this->resolveDevice($topic, $reading->serial);
         if (! $device) {
             return IngestResult::unknownDevice();
         }
@@ -33,7 +33,7 @@ class SensorIngestService
 
         if (! $reading->isValid()) {
             Log::warning('Payload sensor ditolak', [
-                'device'  => $reading->serial,
+                'device'  => $device->serial_number,
                 'errors'  => $reading->errors,
                 'payload' => $payload,
             ]);
@@ -44,7 +44,7 @@ class SensorIngestService
         $log = MqttLog::create([
             'topic'         => $topic,
             'payload'       => $payload,
-            'device_id'     => $reading->serial,
+            'device_id'     => $device->serial_number,
             'temperature'   => $reading->temperature,
             'humidity'      => $reading->humidity,
             'noise'         => $reading->noiseDb,
@@ -61,5 +61,34 @@ class SensorIngestService
         MonitoringUpdated::dispatchIfEnabled(MonitoringUpdated::READING, $device->train_id, $device->serial_number);
 
         return IngestResult::stored($log);
+    }
+
+    /**
+     * Cari device untuk satu pembacaan.
+     *
+     * Firmware memakai nama sensor yang sama di setiap kereta ("train1-1" ada di
+     * sensor/lrt1, sensor/lrt2, ...). Identitas unik = topic + nama sensor:
+     * 1. serial "<segmen terakhir topic>:<nama>", mis. "lrt6:train1-1";
+     * 2. serial "<nama>" saja, hanya jika topic device kosong atau sama dengan
+     *    topic pesan, supaya data kereta lain tidak tercampur ke device ini.
+     */
+    public function resolveDevice(string $topic, string $serial): ?Device
+    {
+        $columns = ['id', 'serial_number', 'train_id', 'topic'];
+        $segment = trim((string) strrchr('/'.trim($topic, '/'), '/'), '/');
+
+        if ($segment !== '' && ! str_contains($serial, ':')) {
+            $device = Device::where('serial_number', "{$segment}:{$serial}")->first($columns);
+            if ($device) {
+                return $device;
+            }
+        }
+
+        $device = Device::where('serial_number', $serial)->first($columns);
+        if (! $device || blank($device->topic) || trim($device->topic, '/') === trim($topic, '/')) {
+            return $device;
+        }
+
+        return null;
     }
 }
