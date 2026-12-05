@@ -60,18 +60,23 @@
         .dm-mark.is-alert span { border-color:rgba(220,38,38,.5); color:var(--bad); }
         .dm-mark b { width:2px; height:26px; background:var(--c, #c4c9d1); opacity:.7; }
 
-        .dm-cars { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px; max-width:1100px; margin:16px auto 0; }
-        .dm-car { border:1px solid var(--line); border-radius:10px; padding:10px 12px; text-align:left; }
-        .dm-car.is-alert { border-color:rgba(220,38,38,.45); background:var(--bad-bg); }
-        .dm-car.is-offline .vals { opacity:.5; }
-        .dm-car .top { display:flex; justify-content:space-between; align-items:flex-start; gap:6px; font-size:13px; font-weight:600; }
-        .dm-car .top small { display:block; font-weight:400; color:var(--mut); font-size:11.5px; }
-        .dm-car .vals { display:flex; flex-wrap:wrap; gap:2px 14px; margin:6px 0 2px; }
-        .dm-car .vals div span { display:block; font-size:11px; color:var(--mut); }
-        .dm-car .vals b { font-size:17px; font-weight:600; }
-        .dm-car .vals b small { font-size:11.5px; font-weight:500; color:var(--mut); margin-left:1px; }
-        .dm-car .vals .out b, .dm-car .vals .out b small { color:var(--bad); }
-        .dm-car footer { font-size:11.5px; color:var(--mut); }
+        .dm-cars { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; max-width:1100px; margin:16px auto 0; }
+        @media (min-width:768px) { .dm-cars { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+        .dm-car { border:1px solid var(--line); border-radius:12px; padding:14px 16px; text-align:left; background:var(--bs-card-bg, #fff); container-type:inline-size; }
+        .dm-car.is-alert { border-color:rgba(220,38,38,.45); }
+        .dm-car .top { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; font-size:14px; font-weight:600; }
+        .dm-car .top small { display:block; font-weight:400; color:var(--mut); font-size:12px; margin-top:1px; }
+        .dm-car .vals { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:12px 0; }
+        @container (min-width:460px) { .dm-car .vals { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+        .dm-car .vals > div { border:1px solid var(--line); border-radius:10px; padding:10px 12px; min-width:0; }
+        .dm-car .vals span { display:flex; align-items:center; gap:5px; font-size:12px; color:var(--mut); white-space:nowrap; }
+        .dm-car .vals span i { font-size:14px; }
+        .dm-car .vals b { display:block; margin-top:4px; font-size:20px; font-weight:600; letter-spacing:-.01em; white-space:nowrap; }
+        .dm-car .vals b small { font-size:12px; font-weight:500; color:var(--mut); margin-left:2px; }
+        .dm-car .vals .out { border-color:rgba(220,38,38,.45); background:var(--bad-bg); }
+        .dm-car .vals .out b, .dm-car .vals .out b small, .dm-car .vals .out span { color:var(--bad); }
+        .dm-car.is-offline .vals b { color:var(--mut); }
+        .dm-car footer { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--mut); padding-top:10px; border-top:1px solid var(--line); }
         .dm-car.empty { border-style:dashed; color:var(--mut); font-size:12.5px; text-align:center; }
         .dm-legend { display:flex; flex-wrap:wrap; justify-content:center; gap:6px 18px; margin:18px 0 0; color:var(--mut); font-size:12.5px; }
         .dm-legend span { display:inline-flex; align-items:center; gap:6px; }
@@ -328,7 +333,7 @@
 
     <script>
     {
-        const SENSORS = [['temperature', 'Suhu', '°C'], ['humidity', 'Kelembapan', '%'], ['noise', 'Kebisingan', 'dB'], ['voltage', 'Tegangan', 'V']];
+        const SENSORS = [['temperature', 'Suhu', '°C', 'mdi-thermometer'], ['humidity', 'Kelembapan', '%', 'mdi-water-percent'], ['noise', 'Kebisingan', 'dB', 'mdi-volume-high'], ['voltage', 'Tegangan', 'V', 'mdi-flash-outline']];
         const STATUS = { normal: 'Normal', alert: 'Di luar batas', offline: 'Offline' };
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const fmt = (n) => n === null || n === undefined ? '–' : Number(n).toLocaleString('id-ID', { maximumFractionDigits: 1 });
@@ -356,15 +361,15 @@
         function carCard(c) {
             if (!c.devices.length) return `<div class="dm-car empty">Gerbong ${esc(c.number ?? '?')} · belum ada sensor</div>`;
             return c.devices.map(d => {
-                // Tegangan hanya ditampilkan bila sensor mengirimnya.
-                const vals = SENSORS.filter(([k]) => k !== 'voltage' || (d.reading.values.voltage && d.reading.values.voltage.value !== null)).map(([k, label, unit]) => {
+                const vals = SENSORS.map(([k, label, unit, icon]) => {
                     const v = d.reading.values[k] || { value: null };
-                    return `<div class="${v.out ? 'out' : ''}" title="${v.out ? esc(limitText(v)) : ''}"><span>${label}</span><b class="num">${fmt(v.value)}<small>${unit}</small></b></div>`;
+                    const val = v.value === null || v.value === undefined ? '–' : `${fmt(v.value)}<small>${unit}</small>`;
+                    return `<div class="${v.out ? 'out' : ''}" title="${v.out ? esc(limitText(v)) : ''}"><span><i class="mdi ${icon}"></i>${label}</span><b class="num">${val}</b></div>`;
                 }).join('');
                 const seen = d.last_seen ? `Data terakhir ${ago(d.last_seen)}` : 'Belum pernah mengirim data';
                 return `<div class="dm-car is-${d.status}">
                     <div class="top"><span>Gerbong ${esc(c.number ?? '?')}<small>${esc(d.serial)}</small></span><span class="dm-pill is-${d.status}">${STATUS[d.status]}</span></div>
-                    <div class="vals">${vals}</div><footer>${seen}</footer></div>`;
+                    <div class="vals">${vals}</div><footer><i class="mdi mdi-clock-outline"></i>${seen}</footer></div>`;
             }).join('');
         }
 
