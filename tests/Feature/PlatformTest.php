@@ -116,6 +116,32 @@ class PlatformTest extends TestCase
         $this->assertSame(2, MqttLog::count());
     }
 
+    public function test_device_add_command_registers_all_sensors_of_a_train(): void
+    {
+        $train = \App\Models\TrainManagement\TrainConfig::create(['name' => 'LRV 1']);
+        $car2 = \App\Models\TrainManagement\TrainCars::create(['train_id' => $train->id, 'car_number' => 2]);
+
+        $this->artisan('iot:device-add', ['kereta' => 'lrt1', '--train' => 'lrv 1', '--dry-run' => true])->assertSuccessful();
+        $this->assertSame(0, Device::where('topic', 'sensor/lrt1')->count());
+
+        $this->artisan('iot:device-add', ['kereta' => 'LRT1', '--train' => 'LRV 1'])->assertSuccessful();
+        $devices = Device::where('topic', 'sensor/lrt1')->orderBy('serial_number')->get();
+        $this->assertSame(['lrt1:train1-1', 'lrt1:train1-2', 'lrt1:train1-3', 'lrt1:train1-4'], $devices->pluck('serial_number')->all());
+        $this->assertSame($car2->id, $devices[1]->car_id);
+        $this->assertSame(1, MqttSetting::where('topic', 'sensor/lrt1')->count());
+
+        // Dijalankan ulang: tidak ada duplikat.
+        $this->artisan('iot:device-add', ['kereta' => 'lrt1', '--train' => (string) $train->id, '--sensors' => 'train1-1,train1-5'])->assertSuccessful();
+        $this->assertSame(5, Device::where('topic', 'sensor/lrt1')->count());
+        $this->assertSame(1, MqttSetting::where('topic', 'sensor/lrt1')->count());
+
+        // Data dari kereta itu langsung masuk ke device yang benar.
+        $result = app(SensorIngestService::class)->ingest('sensor/lrt1', 'train1-2,22.5,41.7,470,2026-12-05 09:46:22');
+        $this->assertSame('lrt1:train1-2', $result->log->device_id);
+
+        $this->artisan('iot:device-add', ['kereta' => 'lrt9', '--train' => 'tidak-ada'])->assertFailed();
+    }
+
     public function test_subscriber_keeps_only_latest_reading_per_interval(): void
     {
         MqttSetting::create(['topic' => 'lrt/gw1', 'interval' => 30]);
