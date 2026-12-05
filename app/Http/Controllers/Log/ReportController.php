@@ -65,7 +65,7 @@ class ReportController extends Controller
             ? 'Belum ada sensor terdaftar.'
             : ($dev['active'] === $dev['total']
                 ? "Semua {$dev['total']} sensor mengirim data {$when}."
-                : "{$dev['active']} dari {$dev['total']} sensor mengirim data {$when}; ".($dev['total'] - $dev['active']).' sensor tidak mengirim data sama sekali.');
+                : "{$dev['active']} dari {$dev['total']} sensor mengirim data {$when}. ".($dev['total'] - $dev['active']).' sensor tidak mengirim data sama sekali.');
 
         $a = $d['anomalies'];
         if ($a['total'] === 0) {
