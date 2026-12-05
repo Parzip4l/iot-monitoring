@@ -49,30 +49,18 @@
     .rt-train h3 { font-size:17px; font-weight:600; margin:0; }
     .rt-train > header .count { margin-left:auto; color:var(--rt-mut); font-size:13px; }
 
-    .rt-cars { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); column-gap:6px; }
-    .rt-car { position:relative; height:64px; margin-bottom:12px; background:#eef0f3; border:2px solid var(--c, #cbd0d8); border-radius:8px;
-              box-shadow:inset 0 -9px 0 var(--c, #cbd0d8); }
-    .rt-car::before { content:""; position:absolute; left:10%; right:10%; top:11px; height:17px; border-radius:4px;
-              background:linear-gradient(90deg,transparent 4px,#3b4452 4px calc(100% - 4px),transparent calc(100% - 4px)) 0 0/30px 100% round; opacity:.85; }
-    .rt-car::after { content:""; position:absolute; left:14%; right:14%; bottom:-12px; height:10px;
-              background:radial-gradient(circle at 5px 5px,#2b313a 4.5px,transparent 5px) left/12px 10px no-repeat,
-                         radial-gradient(circle at 5px 5px,#2b313a 4.5px,transparent 5px) 13px 0/12px 10px no-repeat,
-                         radial-gradient(circle at 7px 5px,#2b313a 4.5px,transparent 5px) right/12px 10px no-repeat,
-                         radial-gradient(circle at 7px 5px,#2b313a 4.5px,transparent 5px) calc(100% - 13px) 0/12px 10px no-repeat; }
-    .rt-car.first { border-radius:34px 8px 8px 14px; }
-    .rt-car.first::before { left:22%; }
-    .rt-car.last { border-radius:8px 34px 14px 8px; }
-    .rt-car.last::before { right:22%; }
-    .rt-car.first.last { border-radius:34px; }
-    .rt-car.is-normal { --c:#22a35a; }
-    .rt-car.is-alert { --c:#dc2626; background:#fdf0ef; }
-    .rt-car.is-offline { --c:#9ca3af; }
-    .rt-car.is-none { border-style:dashed; box-shadow:none; background:transparent; }
-    .rt-car.is-none::before { opacity:.18; }
-    .rt-car .lbl { position:absolute; left:50%; bottom:13px; transform:translateX(-50%); font-size:11.5px; font-weight:600; white-space:nowrap; color:#1f2937;
-              background:rgba(255,255,255,.92); border-radius:4px; padding:0 6px; line-height:17px; }
-    .rt-rail { height:2px; background:var(--rt-line); margin:0 2px 14px; }
-
+    .rt-cars { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); column-gap:10px; }
+    /* Gambar kereta yang sama dengan dashboard lama; dipotong ke badan kereta saja. */
+    .rt-pic { position:relative; max-width:640px; margin:14px auto 18px; aspect-ratio:1536/350;
+              background:url("{{ URL::asset('kereta.png') }}") center 52.6%/100% auto no-repeat; }
+    .rt-pic .rt-cars { position:absolute; inset:0 2%; column-gap:0; }
+    .rt-pic .seg { display:flex; align-items:flex-start; justify-content:center; padding-top:2%; }
+    .rt-pic .pill { display:inline-flex; align-items:center; gap:6px; background:rgba(255,255,255,.95); border:1px solid var(--rt-line);
+              border-radius:999px; padding:3px 10px 3px 8px; font-size:12px; font-weight:600; color:#1f2937; white-space:nowrap;
+              box-shadow:0 1px 3px rgba(0,0,0,.08); transform:translateY(-60%); }
+    .rt-pic .pill i { width:9px; height:9px; border-radius:50%; background:var(--c, #c4c9d1); flex:none; }
+    .rt-pic .seg.is-alert .pill { border-color:rgba(220,38,38,.5); color:var(--rt-bad); }
+    .rt-pic .is-normal { --c:#16a34a; } .rt-pic .is-alert { --c:#dc2626; } .rt-pic .is-offline { --c:#9ca3af; }
     .rt-car-panel { min-width:0; }
     .rt-car-panel > .hd { display:none; }
     .rt-sensor { border:1px solid var(--rt-line); border-radius:10px; padding:10px 12px; transition:box-shadow .2s; }
@@ -120,8 +108,8 @@
         .rt-attn li { grid-template-columns:auto minmax(0,1fr); }
         .rt-attn li .why { grid-column:2; }
         .rt-train { padding:14px; }
-        .rt-car { height:54px; }
-        .rt-car .lbl { font-size:10.5px; padding:0 4px; }
+        .rt-pic { margin-top:14px; }
+        .rt-pic .pill { font-size:10.5px; padding:2px 6px; gap:4px; }
         .rt-panels { grid-auto-flow:row; grid-auto-columns:auto; row-gap:12px; }
         .rt-car-panel > .hd { display:block; font-size:12px; font-weight:600; margin-bottom:6px; }
         .rt-feed li { grid-template-columns:auto minmax(0,1fr); gap:2px 10px; }
@@ -273,15 +261,14 @@
         function trainCard(t) {
             const cars = t.cars.length ? t.cars : [{ number: null, status: null, devices: [] }];
             const on = t.devices.filter(d => d.status !== 'offline').length;
-            const body = cars.map((c, i) => `<div class="rt-car is-${c.status || 'none'}${i === 0 ? ' first' : ''}${i === cars.length - 1 ? ' last' : ''}"
-                    title="${esc(carName(c.number))}: ${c.status ? STATUS[c.status] : 'belum ada sensor'}"><span class="lbl">${esc(carName(c.number))}</span></div>`).join('');
+            const segs = cars.map(c => `<div class="seg is-${c.status || 'none'}"><span class="pill"
+                    title="${esc(carName(c.number))}: ${c.status ? STATUS[c.status] : 'belum ada sensor'}"><i></i>${esc(carName(c.number))}</span></div>`).join('');
             const panels = cars.map(c => `<div class="rt-car-panel"><div class="hd">${esc(carName(c.number))}</div>${
                     c.devices.length ? c.devices.map(sensor).join('') : '<div class="rt-nosensor">Belum ada sensor</div>'}</div>`).join('');
             return `<section class="rt-train" id="train-${t.id ?? 'none'}">
                 <header><h3>${esc(t.name)}</h3>${trainChip(t)}
                     <span class="count num">${t.devices.length ? `${on}/${t.devices.length} sensor online` : 'Belum ada sensor'}</span></header>
-                <div class="rt-cars" aria-hidden="true">${body}</div>
-                <div class="rt-rail"></div>
+                <div class="rt-pic" role="img" aria-label="Diagram ${esc(t.name)}"><div class="rt-cars">${segs}</div></div>
                 <div class="rt-cars rt-panels">${panels}</div></section>`;
         }
 
