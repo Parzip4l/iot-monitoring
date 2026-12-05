@@ -119,6 +119,7 @@ class PlatformTest extends TestCase
     public function test_device_add_command_registers_all_sensors_of_a_train(): void
     {
         $train = \App\Models\TrainManagement\TrainConfig::create(['name' => 'LRV 1']);
+        $car1 = \App\Models\TrainManagement\TrainCars::create(['train_id' => $train->id, 'car_number' => 1]);
         $car2 = \App\Models\TrainManagement\TrainCars::create(['train_id' => $train->id, 'car_number' => 2]);
 
         $this->artisan('iot:device-add', ['kereta' => 'lrt1', '--train' => 'lrv 1', '--dry-run' => true])->assertSuccessful();
@@ -127,7 +128,8 @@ class PlatformTest extends TestCase
         $this->artisan('iot:device-add', ['kereta' => 'LRT1', '--train' => 'LRV 1'])->assertSuccessful();
         $devices = Device::where('topic', 'sensor/lrt1')->orderBy('serial_number')->get();
         $this->assertSame(['lrt1:train1-1', 'lrt1:train1-2', 'lrt1:train1-3', 'lrt1:train1-4'], $devices->pluck('serial_number')->all());
-        $this->assertSame($car2->id, $devices[1]->car_id);
+        // 2 sensor per gerbong: train1-1 & train1-2 di Gerbong 1, train1-3 & train1-4 di Gerbong 2.
+        $this->assertSame([$car1->id, $car1->id, $car2->id, $car2->id], $devices->pluck('car_id')->all());
         $this->assertSame(1, MqttSetting::where('topic', 'sensor/lrt1')->count());
 
         // Dijalankan ulang: tidak ada duplikat.

@@ -17,7 +17,8 @@ use Illuminate\Support\Facades\DB;
  *   php artisan iot:device-add lrt5 --train=3 --sensors=train1-1,train1-2 --interval=20 --dry-run
  *
  * Hasil per sensor: device "<kereta>:<sensor>" (mis. lrt1:train1-1) dengan topic
- * "sensor/<kereta>", dipasang ke gerbong ke-N kereta itu bila datanya ada.
+ * "sensor/<kereta>". Gerbong mengikuti nomor sensor, --per-car sensor per gerbong
+ * (default 2): train1-1 & train1-2 -> Gerbong 1, train1-3 & train1-4 -> Gerbong 2.
  * Satu MQTT setting per topic (dibuat jika belum ada).
  */
 class AddTrainDevices extends Command
@@ -27,6 +28,7 @@ class AddTrainDevices extends Command
                             {--train= : ID atau nama kereta di menu Train Config}
                             {--sensors=4 : Jumlah sensor (train1-1..train1-N) atau daftar nama dipisah koma}
                             {--topic= : Topic MQTT (default: sensor/<kereta>)}
+                            {--per-car=2 : Jumlah sensor per gerbong}
                             {--interval=20 : Jeda simpan per topic (detik)}
                             {--broker-ip= : Default: sama dengan device terakhir}
                             {--broker-port= : Default: sama dengan device terakhir}
@@ -58,25 +60,28 @@ class AddTrainDevices extends Command
             'type'        => $this->option('type') ?: $template?->type ?: 'noise',
         ];
 
-        $cars = TrainCars::where('train_id', $train->id)->pluck('id', 'car_number');
-        $rows = [];
+        $cars   = TrainCars::where('train_id', $train->id)->pluck('id', 'car_number');
+        $perCar = max(1, (int) $this->option('per-car'));
+        $rows   = [];
 
         foreach ($this->sensorNames() as $i => $sensor) {
             $serial = "{$kereta}:{$sensor}";
-            $carId  = $cars[$i + 1] ?? null;
+            $carNo  = $this->carNumber($sensor, $i, $perCar);
+            $carId  = $cars[$carNo] ?? null;
             $exists = Device::where('serial_number', $serial)->exists();
 
             $rows[] = [
                 'serial' => $serial,
                 'name'   => "{$kereta} {$sensor}",
                 'car_id' => $carId,
+                'car'    => $carId ? "Gerbong {$carNo}" : "- (Gerbong {$carNo} belum ada di Train Config)",
                 'status' => $exists ? 'sudah ada, dilewati' : 'baru',
             ];
         }
 
         $this->info("Kereta: {$train->name} (id {$train->id}) · topic {$topic} · broker {$broker['broker_ip']}:{$broker['broker_port']}");
-        $this->table(['Nama sensor (serial)', 'Nama device', 'Gerbong (car_id)', 'Status'],
-            array_map(fn($r) => [$r['serial'], $r['name'], $r['car_id'] ?? '-', $r['status']], $rows));
+        $this->table(['Nama sensor (serial)', 'Nama device', 'Gerbong', 'Status'],
+            array_map(fn($r) => [$r['serial'], $r['name'], $r['car'], $r['status']], $rows));
 
         $setting = MqttSetting::where('topic', $topic)->first();
         $this->line($setting
@@ -149,6 +154,14 @@ class AddTrainDevices extends Command
     }
 
     /** @return list<string> */
+    /** Nomor gerbong dari nomor di akhir nama sensor (train1-3 -> 3), atau urutannya. */
+    private function carNumber(string $sensor, int $index, int $perCar): int
+    {
+        $n = preg_match('/(\d+)$/', $sensor, $m) ? (int) $m[1] : $index + 1;
+
+        return (int) ceil(max(1, $n) / $perCar);
+    }
+
     private function sensorNames(): array
     {
         $opt = trim((string) $this->option('sensors'));
