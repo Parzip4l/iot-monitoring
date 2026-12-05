@@ -55,7 +55,7 @@ class MqttController extends Controller
 
         $sensors = $logQuery->clone()
             ->orderBy('id', 'desc')
-            ->take(10)
+            ->take(30)
             ->get()
             ->map(fn($row) => [
                 'time' => Carbon::parse($row->created_at)
@@ -117,10 +117,12 @@ class MqttController extends Controller
     {
         $alerts = Anomaly::with(['device.train', 'device.cars'])
             ->latest()
-            ->take(10)
+            ->take(30)
             ->get()
             ->map(fn(Anomaly $a) => [
                 'time'    => $a->created_at->format('H:i:s'),
+                'at'      => $a->created_at->toIso8601String(),
+                'train_id'=> $a->device->train_id ?? null,
                 'train'   => $a->device->train->name ?? '-',
                 'car'     => $a->device->cars->car_number ?? '-',
                 'device'  => $a->device->serial_number ?? '-',

@@ -6,6 +6,7 @@ use App\Models\General\Anomaly;
 use App\Models\General\Device;
 use App\Models\General\MqttLog;
 use App\Models\General\SensorThreshold;
+use App\Models\TrainManagement\TrainConfig;
 use Illuminate\Support\Collection;
 
 /**
@@ -35,11 +36,7 @@ class RealtimeBoard
 
         $rows = $devices->map(fn(Device $d) => $this->row($d, $latest->get($d->serial_number), $thresholds->get((string) $d->id, collect())));
 
-        $trains = $rows->groupBy('train_id')->map(fn(Collection $items) => [
-            'id'      => $items->first()['train_id'],
-            'name'    => $items->first()['train'],
-            'devices' => $items->sortBy([['car', 'asc'], ['serial', 'asc']])->values()->map(fn($r) => collect($r)->except(['train_id', 'train'])->all())->all(),
-        ])->sortBy('name', SORT_NATURAL)->values();
+        $trains = $this->trains($rows, $trainId);
 
         $anomalies = Anomaly::query()
             ->where('created_at', '>=', today())
@@ -54,10 +51,84 @@ class RealtimeBoard
                 'offline'         => $rows->where('status', 'offline')->count(),
                 'alert'           => $rows->where('status', 'alert')->count(),
                 'anomalies_today' => $anomalies,
-                'last_data_at'    => $rows->pluck('reading.at')->filter()->max(),
+                // Waktu terakhir device mengirim pesan (sama dengan dasar status online/offline).
+            'last_data_at'    => $rows->pluck('last_seen')->filter()->max(),
             ],
-            'trains' => $trains->all(),
+            'trains' => $trains,
         ];
+    }
+
+    /**
+     * Susun per kereta -> per gerbong (urut nomor gerbong), mengikuti konfigurasi
+     * train_cars supaya gerbong tanpa sensor tetap tampil di diagram kereta.
+     */
+    private function trains(Collection $rows, ?int $trainId): array
+    {
+        $configs = TrainConfig::query()
+            ->with('cars:id,train_id,car_number,car_type')
+            ->when($trainId, fn($q) => $q->whereKey($trainId))
+            ->get(['id', 'name']);
+
+        $trains = $configs->map(function (TrainConfig $train) use ($rows) {
+            $devices = $rows->where('train_id', $train->id);
+
+            $cars = $train->cars
+                ->map(fn($car) => ['id' => $car->id, 'number' => $car->car_number, 'type' => $car->car_type])
+                ->all();
+            $known = collect($cars)->pluck('id')->all();
+
+            // Device yang gerbongnya tidak ada di konfigurasi kereta ini tetap ditampilkan.
+            foreach ($devices->reject(fn($d) => in_array($d['car_id'], $known, true))->groupBy(fn($d) => $d['car'] ?? '') as $number => $_) {
+                $cars[] = ['id' => null, 'number' => $number === '' ? null : $number, 'type' => null];
+            }
+
+            $cars = collect($cars)
+                ->map(function (array $car) use ($devices, $known) {
+                    $inCar = $car['id'] !== null
+                        ? $devices->where('car_id', $car['id'])
+                        : $devices->filter(fn($d) => ! in_array($d['car_id'], $known, true) && (string) ($d['car'] ?? '') === (string) ($car['number'] ?? ''));
+
+                    return [
+                        'number'  => $car['number'],
+                        'type'    => $car['type'],
+                        'status'  => $this->worst($inCar),
+                        'devices' => $this->clean($inCar),
+                    ];
+                })
+                ->sortBy(fn($c) => ($c['number'] === null ? 'z' : 'a').str_pad((string) $c['number'], 6, '0', STR_PAD_LEFT), SORT_NATURAL)
+                ->values()
+                ->all();
+
+            return ['id' => $train->id, 'name' => $train->name, 'status' => $this->worst($devices), 'cars' => $cars, 'devices' => $this->clean($devices)];
+        });
+
+        $orphans = $rows->whereNull('train_id');
+        if (! $trainId && $orphans->isNotEmpty()) {
+            $trains->push(['id' => null, 'name' => 'Tanpa kereta', 'status' => $this->worst($orphans),
+                'cars' => [['number' => null, 'type' => null, 'status' => $this->worst($orphans), 'devices' => $this->clean($orphans)]],
+                'devices' => $this->clean($orphans)]);
+        }
+
+        return $trains->sortBy('name', SORT_NATURAL)->values()->all();
+    }
+
+    /** Status terburuk dari sekumpulan sensor: alert > offline > normal; null jika tidak ada sensor. */
+    private function worst(Collection $devices): ?string
+    {
+        foreach (['alert', 'offline', 'normal'] as $status) {
+            if ($devices->contains('status', $status)) {
+                return $status;
+            }
+        }
+
+        return null;
+    }
+
+    private function clean(Collection $devices): array
+    {
+        return $devices->sortBy('serial', SORT_NATURAL)->values()
+            ->map(fn($r) => collect($r)->except(['train_id', 'train', 'car_id'])->all())
+            ->all();
     }
 
     /** Pembacaan terakhir per serial (memakai index mqtt_logs(device_id, id)). */
@@ -105,6 +176,7 @@ class RealtimeBoard
             'serial'    => $device->serial_number,
             'train_id'  => $device->train_id,
             'train'     => $device->train->name ?? 'Tanpa kereta',
+            'car_id'    => $device->car_id,
             'car'       => $device->cars->car_number ?? null,
             'status'    => ! $online ? 'offline' : ($breaches ? 'alert' : 'normal'),
             'breaches'  => $online ? $breaches : [],
