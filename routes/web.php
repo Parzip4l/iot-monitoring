@@ -17,6 +17,7 @@ use App\Http\Controllers\General\BrokerLogController;
 // Dashboard dan Analytics
 use App\Http\Controllers\Log\LogController;
 use App\Http\Controllers\Log\AnalyticsController;
+use App\Http\Controllers\Log\ReportController;
 
 // Train Config
 use App\Http\Controllers\TrainManagement\TrainController;
@@ -109,6 +110,8 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
         Route::get('/analytics/iot/data', [AnalyticsController::class, 'getData'])->name('analytics.iot.data');
     });
 
+    Route::get('/reports/daily', [ReportController::class, 'daily'])->name('reports.daily');
+    Route::get('/reports/monthly', [ReportController::class, 'monthly'])->name('reports.monthly');
     Route::get('/reports/daily/download', [MqttController::class, 'downloadDaily'])->name('reports.daily.download');
     Route::get('/reports/monthly/download', [MqttController::class, 'downloadMonthly'])->name('reports.monthly.download');
     Route::get('/reports/range/download', [MqttController::class, 'downloadRange'])->name('reports.range.download');

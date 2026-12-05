@@ -258,6 +258,46 @@ class IngestPipelineTest extends TestCase
         $this->assertCount(1 + 3, array_filter(explode("\n", trim($csv))));
     }
 
+    public function test_executive_reports_summarize_rollups(): void
+    {
+        $this->insertLogs('DEV-001', 6, today()->addHours(2), 60);
+        $this->insertLogs('DEV-001', 2, today()->subDay()->addHours(2), 60);
+        $this->artisan('iot:rollup', ['--from' => today()->subDays(2)->toDateTimeString()])->assertSuccessful();
+        Anomaly::create(['device_id' => $this->dev1->id, 'sensor_type' => 'temperature', 'value' => 99]);
+
+        $admin = $this->user('admin');
+        $daily = $this->actingAs($admin)->get(route('reports.daily'))->assertOk()->viewData('data');
+
+        $this->assertSame(['total' => 2, 'active' => 1, 'active_prev' => 1], $daily['devices']);
+        $this->assertSame(6, $daily['readings']['current']);
+        $this->assertSame(2, $daily['readings']['previous']);
+        $this->assertEqualsWithDelta(25, $daily['metrics']['temperature']['avg'], 0.01);
+        $this->assertSame(1, $daily['anomalies']['threshold']);
+        $this->assertCount(24, $daily['series']);
+        $this->assertSame('Trainset 1 · Gerbong 1', $daily['anomalies']['top_devices'][0]['place']);
+
+        $monthly = $this->actingAs($admin)->get(route('reports.monthly'))->assertOk()->viewData('data');
+        $this->assertCount(today()->daysInMonth, $monthly['series']);
+
+        $this->actingAs($admin)->get(route('reports.daily', ['date' => 'kemarin']))->assertSessionHasErrors('date');
+    }
+
+    public function test_log_page_filters_by_train_and_device(): void
+    {
+        $other = TrainConfig::create(['name' => 'Trainset 2', 'total_gerbong' => 1]);
+        $otherCar = TrainCars::create(['train_id' => $other->id, 'car_number' => 1]);
+        $this->device('DEV-009', $otherCar);
+        $this->insertLogs('DEV-001', 3, now()->subHour(), 60);
+        $this->insertLogs('DEV-009', 2, now()->subHour(), 60);
+
+        $admin = $this->user('admin');
+        $this->assertSame(5, $this->actingAs($admin)->get(route('log.index'))->assertOk()->viewData('log')->total());
+        $this->assertSame(2, $this->actingAs($admin)->get(route('log.index', ['train_id' => $other->id]))->viewData('log')->total());
+        $res = $this->actingAs($admin)->get(route('log.index', ['device_id' => 'DEV-001']))->assertOk();
+        $this->assertSame(3, $res->viewData('log')->total());
+        $res->assertSee('Trainset 1 · Gerbong 1');
+    }
+
     public function test_prune_keeps_anomaly_history(): void
     {
         $this->insertLogs('DEV-001', 1, now()->subDays(40), 60);
