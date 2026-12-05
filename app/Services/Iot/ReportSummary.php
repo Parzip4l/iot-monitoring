@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  */
 class ReportSummary
 {
-    public const SENSORS = ['temperature', 'humidity', 'noise'];
+    public const SENSORS = ['temperature', 'humidity', 'noise', 'voltage'];
 
     /**
      * @param string $step 'hour' (laporan harian) atau 'day' (laporan bulanan)
@@ -65,7 +65,7 @@ class ReportSummary
     {
         $select = ['COALESCE(SUM(samples), 0) AS samples'];
         foreach (self::SENSORS as $s) {
-            $select[] = "SUM({$s}_avg * samples) / NULLIF(SUM(samples), 0) AS {$s}_avg, MIN({$s}_min) AS {$s}_min, MAX({$s}_max) AS {$s}_max";
+            $select[] = "SUM({$s}_avg * samples) / NULLIF(SUM(CASE WHEN {$s}_avg IS NOT NULL THEN samples END), 0) AS {$s}_avg, MIN({$s}_min) AS {$s}_min, MAX({$s}_max) AS {$s}_max";
         }
 
         $row = DB::table('sensor_rollups_hourly')
@@ -94,7 +94,7 @@ class ReportSummary
     {
         $select = ['device_id', 'SUM(samples) AS samples'];
         foreach (self::SENSORS as $s) {
-            $select[] = "SUM({$s}_avg * samples) / NULLIF(SUM(samples), 0) AS {$s}";
+            $select[] = "SUM({$s}_avg * samples) / NULLIF(SUM(CASE WHEN {$s}_avg IS NOT NULL THEN samples END), 0) AS {$s}";
         }
 
         return DB::table('sensor_rollups_hourly')
@@ -110,7 +110,7 @@ class ReportSummary
     {
         $select = ["date_trunc('{$step}', bucket) AS t"];
         foreach (self::SENSORS as $s) {
-            $select[] = "SUM({$s}_avg * samples) / NULLIF(SUM(samples), 0) AS {$s}_avg, MIN({$s}_min) AS {$s}_min, MAX({$s}_max) AS {$s}_max";
+            $select[] = "SUM({$s}_avg * samples) / NULLIF(SUM(CASE WHEN {$s}_avg IS NOT NULL THEN samples END), 0) AS {$s}_avg, MIN({$s}_min) AS {$s}_min, MAX({$s}_max) AS {$s}_max";
         }
 
         $rows = DB::table('sensor_rollups_hourly')
@@ -235,6 +235,7 @@ class ReportSummary
                     'temperature' => $weighted('temperature'),
                     'humidity'  => $weighted('humidity'),
                     'noise'     => $weighted('noise'),
+                    'voltage'   => $weighted('voltage'),
                     'threshold' => (int) $group->sum(fn($d) => $perDevice->get($d->id)['threshold'] ?? 0),
                     'offline'   => (int) $group->sum(fn($d) => $perDevice->get($d->id)['offline'] ?? 0),
                 ];

@@ -20,6 +20,8 @@ class AnalyticsController extends Controller
     /** Rentang default jika tanggal tidak diisi. */
     private const DEFAULT_DAYS = 7;
 
+    private const SENSORS = ['temperature', 'humidity', 'noise', 'voltage'];
+
     public function index()
     {
         // Bisa juga ambil device list untuk filter dropdown
@@ -66,9 +68,9 @@ class AnalyticsController extends Controller
 
             // KPI dihitung di database, bukan dengan memuat semua baris ke PHP.
             $kpi = $logQuery->clone()
-                ->selectRaw('COUNT(*) AS total, AVG(temperature) AS t, AVG(humidity) AS h, AVG(noise) AS n,
+                ->selectRaw('COUNT(*) AS total, AVG(temperature) AS t, AVG(humidity) AS h, AVG(noise) AS n, AVG(voltage) AS v,
                     MIN(temperature) AS t_min, MAX(temperature) AS t_max, MIN(humidity) AS h_min, MAX(humidity) AS h_max,
-                    MIN(noise) AS n_min, MAX(noise) AS n_max')
+                    MIN(noise) AS n_min, MAX(noise) AS n_max, MIN(voltage) AS v_min, MAX(voltage) AS v_max')
                 ->first();
 
             [$logs, $bucketSeconds] = $this->chartRows($logQuery, (int) $kpi->total, $devices->count(), $start, $end);
@@ -88,7 +90,7 @@ class AnalyticsController extends Controller
         $thresholdTotal = $bySensor->sum();
 
         $anomalyPieData = [];
-        foreach (['temperature', 'humidity', 'noise'] as $cat) {
+        foreach (self::SENSORS as $cat) {
             $anomalyPieData[$cat] = $thresholdTotal > 0 ? round(($bySensor[$cat] ?? 0) / $thresholdTotal * 100, 2) : 0;
         }
 
@@ -96,15 +98,18 @@ class AnalyticsController extends Controller
             'avg_temperature' => round((float) $kpi->t, 2),
             'avg_humidity'    => round((float) $kpi->h, 2),
             'avg_noise'       => round((float) $kpi->n, 2),
+            // Tegangan opsional: null jika tidak ada sensor yang mengirimnya.
+            'avg_voltage'     => $this->num($kpi->v),
             'anomaly_count'   => $anomalyCount,
             'anomaly_pie'     => $anomalyPieData,
             // Jumlah (bukan persen) per sensor & jumlah kejadian offline.
-            'anomaly_by_sensor' => collect(['temperature', 'humidity', 'noise'])->mapWithKeys(fn($c) => [$c => (int) ($bySensor[$c] ?? 0)]),
+            'anomaly_by_sensor' => collect(self::SENSORS)->mapWithKeys(fn($c) => [$c => (int) ($bySensor[$c] ?? 0)]),
             'anomaly_offline' => $anomalyQuery->clone()->where('type', Anomaly::TYPE_OFFLINE)->count(),
             'range_stats'     => [
                 'temperature' => ['min' => $this->num($kpi->t_min), 'max' => $this->num($kpi->t_max)],
                 'humidity'    => ['min' => $this->num($kpi->h_min), 'max' => $this->num($kpi->h_max)],
                 'noise'       => ['min' => $this->num($kpi->n_min), 'max' => $this->num($kpi->n_max)],
+                'voltage'     => ['min' => $this->num($kpi->v_min), 'max' => $this->num($kpi->v_max)],
             ],
             // Info kereta/gerbong per serial untuk label grafik & tabel.
             'devices'         => $devices->mapWithKeys(fn($d) => [$d->serial_number => [
@@ -137,13 +142,14 @@ class AnalyticsController extends Controller
             'temperature' => $row->temperature !== null ? round((float) $row->temperature, 2) : null,
             'humidity'    => $row->humidity !== null ? round((float) $row->humidity, 2) : null,
             'noise'       => $row->noise !== null ? round((float) $row->noise, 2) : null,
+            'voltage'     => $row->voltage !== null ? round((float) $row->voltage, 2) : null,
             'device'      => ['serial_number' => $row->device_id],
         ];
 
         if ($total <= $maxPoints) {
             $rows = $logQuery->clone()
                 ->orderBy('created_at')
-                ->get(['device_id', 'temperature', 'humidity', 'noise', 'created_at'])
+                ->get(['device_id', 'temperature', 'humidity', 'noise', 'voltage', 'created_at'])
                 ->map(fn($r) => $format($r, $r->created_at));
 
             return [$rows, null];
@@ -155,7 +161,7 @@ class AnalyticsController extends Controller
         $bucketExpr = "(TIMESTAMP '1970-01-01' + FLOOR(EXTRACT(EPOCH FROM created_at) / {$bucket}) * {$bucket} * INTERVAL '1 second')";
 
         $rows = $logQuery->clone()
-            ->selectRaw("device_id, {$bucketExpr} AS bucket, AVG(temperature) AS temperature, AVG(humidity) AS humidity, AVG(noise) AS noise")
+            ->selectRaw("device_id, {$bucketExpr} AS bucket, AVG(temperature) AS temperature, AVG(humidity) AS humidity, AVG(noise) AS noise, AVG(voltage) AS voltage")
             ->groupBy('device_id', DB::raw($bucketExpr))
             ->orderBy('bucket')
             ->get()
@@ -175,19 +181,19 @@ class AnalyticsController extends Controller
             ->whereIn('device_id', $serials)
             ->whereBetween('bucket', [$start->copy()->startOfHour(), $end]);
 
-        $weighted = fn($col) => "SUM({$col}_avg * samples) / NULLIF(SUM(samples), 0)";
+        $weighted = fn($col) => "SUM({$col}_avg * samples) / NULLIF(SUM(CASE WHEN {$col}_avg IS NOT NULL THEN samples END), 0)";
 
         $kpi = $base->clone()
-            ->selectRaw("COALESCE(SUM(samples), 0) AS total, {$weighted('temperature')} AS t, {$weighted('humidity')} AS h, {$weighted('noise')} AS n,
+            ->selectRaw("COALESCE(SUM(samples), 0) AS total, {$weighted('temperature')} AS t, {$weighted('humidity')} AS h, {$weighted('noise')} AS n, {$weighted('voltage')} AS v,
                 MIN(temperature_min) AS t_min, MAX(temperature_max) AS t_max, MIN(humidity_min) AS h_min, MAX(humidity_max) AS h_max,
-                MIN(noise_min) AS n_min, MAX(noise_max) AS n_max")
+                MIN(noise_min) AS n_min, MAX(noise_max) AS n_max, MIN(voltage_min) AS v_min, MAX(voltage_max) AS v_max")
             ->first();
 
         $bucket = $this->pickBucket($deviceCount, $start, $end, 3600);
         $bucketExpr = "(TIMESTAMP '1970-01-01' + FLOOR(EXTRACT(EPOCH FROM bucket) / {$bucket}) * {$bucket} * INTERVAL '1 second')";
 
         $rows = $base->clone()
-            ->selectRaw("device_id, {$bucketExpr} AS b, {$weighted('temperature')} AS temperature, {$weighted('humidity')} AS humidity, {$weighted('noise')} AS noise")
+            ->selectRaw("device_id, {$bucketExpr} AS b, {$weighted('temperature')} AS temperature, {$weighted('humidity')} AS humidity, {$weighted('noise')} AS noise, {$weighted('voltage')} AS voltage")
             ->groupBy('device_id', DB::raw($bucketExpr))
             ->orderBy('b')
             ->get()
@@ -196,6 +202,7 @@ class AnalyticsController extends Controller
                 'temperature' => $r->temperature !== null ? round((float) $r->temperature, 2) : null,
                 'humidity'    => $r->humidity !== null ? round((float) $r->humidity, 2) : null,
                 'noise'       => $r->noise !== null ? round((float) $r->noise, 2) : null,
+                'voltage'     => $r->voltage !== null ? round((float) $r->voltage, 2) : null,
                 'device'      => ['serial_number' => $r->device_id],
             ]);
 
@@ -211,12 +218,12 @@ class AnalyticsController extends Controller
         $serials = $devices->pluck('serial_number');
 
         if ($useRollup) {
-            $w = fn($c) => "SUM({$c}_avg * samples) / NULLIF(SUM(samples), 0) AS {$c}_avg, MIN({$c}_min) AS {$c}_min, MAX({$c}_max) AS {$c}_max";
+            $w = fn($c) => "SUM({$c}_avg * samples) / NULLIF(SUM(CASE WHEN {$c}_avg IS NOT NULL THEN samples END), 0) AS {$c}_avg, MIN({$c}_min) AS {$c}_min, MAX({$c}_max) AS {$c}_max";
             $stats = DB::table('sensor_rollups_hourly')
                 ->whereIn('device_id', $serials)
                 ->whereBetween('bucket', [$start->copy()->startOfHour(), $end])
                 ->groupBy('device_id')
-                ->selectRaw("device_id, SUM(samples) AS samples, {$w('temperature')}, {$w('humidity')}, {$w('noise')}")
+                ->selectRaw("device_id, SUM(samples) AS samples, {$w('temperature')}, {$w('humidity')}, {$w('noise')}, {$w('voltage')}")
                 ->get()->keyBy('device_id');
         } else {
             $r = fn($c) => "AVG({$c}) AS {$c}_avg, MIN({$c}) AS {$c}_min, MAX({$c}) AS {$c}_max";
@@ -224,7 +231,7 @@ class AnalyticsController extends Controller
                 ->whereIn('device_id', $serials)
                 ->whereBetween('created_at', [$start, $end])
                 ->groupBy('device_id')
-                ->selectRaw("device_id, COUNT(*) AS samples, {$r('temperature')}, {$r('humidity')}, {$r('noise')}")
+                ->selectRaw("device_id, COUNT(*) AS samples, {$r('temperature')}, {$r('humidity')}, {$r('noise')}, {$r('voltage')}")
                 ->get()->keyBy('device_id');
         }
 
@@ -255,6 +262,7 @@ class AnalyticsController extends Controller
                 'temperature' => $metric('temperature'),
                 'humidity'    => $metric('humidity'),
                 'noise'       => $metric('noise'),
+                'voltage'     => $metric('voltage'),
                 'threshold'   => (int) $an->where('type', Anomaly::TYPE_THRESHOLD)->sum('c'),
                 'offline'     => (int) $an->where('type', Anomaly::TYPE_OFFLINE)->sum('c'),
                 'last_seen'   => $lastSeen[$d->id]?->toIso8601String(),
@@ -281,7 +289,7 @@ class AnalyticsController extends Controller
     {
         $rows = SensorThreshold::whereIn('device_id', $deviceIds->map(fn($id) => (string) $id))->get(['sensor_type', 'min_value', 'max_value']);
 
-        return collect(['temperature', 'humidity', 'noise'])->mapWithKeys(function ($sensor) use ($rows) {
+        return collect(self::SENSORS)->mapWithKeys(function ($sensor) use ($rows) {
             $set = $rows->where('sensor_type', $sensor)->map(fn($r) => [
                 'min' => $r->min_value !== null ? (float) $r->min_value : null,
                 'max' => $r->max_value !== null ? (float) $r->max_value : null,

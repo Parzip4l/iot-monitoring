@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 /** Laporan harian & bulanan dalam bentuk ringkasan eksekutif. */
 class ReportController extends Controller
 {
-    private const LABELS = ['temperature' => 'Suhu', 'humidity' => 'Kelembapan', 'noise' => 'Kebisingan'];
+    private const LABELS = ['temperature' => 'Suhu', 'humidity' => 'Kelembapan', 'noise' => 'Kebisingan', 'voltage' => 'Tegangan'];
 
     public function daily(Request $request, ReportSummary $summary)
     {
@@ -90,6 +90,9 @@ class ReportController extends Controller
         $m = $d['metrics'];
         if ($m['temperature']['avg'] !== null) {
             $line = "Suhu rata-rata {$fmt($m['temperature']['avg'])} °C (tertinggi {$fmt($m['temperature']['max'])} °C), kelembapan {$fmt($m['humidity']['avg'])} %, kebisingan {$fmt($m['noise']['avg'])} dB.";
+            if ($m['voltage']['avg'] !== null) {
+                $line .= " Tegangan rata-rata {$fmt($m['voltage']['avg'])} V ({$fmt($m['voltage']['min'])}–{$fmt($m['voltage']['max'])} V).";
+            }
             $lines[] = $line;
         } else {
             $lines[] = 'Tidak ada data sensor yang tersimpan pada periode ini.';

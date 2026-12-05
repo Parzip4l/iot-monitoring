@@ -29,6 +29,7 @@
         .an-ico.b { background:rgba(37,99,235,.1); color:#2563eb; }
         .an-ico.y { background:rgba(217,119,6,.12); color:#d97706; }
         .an-ico.o { background:rgba(231,99,37,.1); color:#E76325; }
+        .an-ico.p { background:rgba(106,76,226,.1); color:#6a4ce2; }
         .an-kpi p { margin:0; color:var(--mut); font-size:13px; }
         .an-kpi h3 { margin:2px 0 2px; font-size:24px; font-weight:600; letter-spacing:-.01em; }
         .an-kpi h3 small { font-size:14px; font-weight:500; color:var(--mut); margin-left:2px; }
@@ -121,25 +122,31 @@
 
         {{-- ===== KPI ===== --}}
         <div class="row g-3 mb-3" id="kpi-cards">
-            <div class="col-6 col-xl-3">
+            <div class="col-6 col-md-4 col-xl">
                 <div class="card an-kpi h-100 mb-0"><div class="card-body">
                     <div class="an-ico r"><i class="mdi mdi-thermometer"></i></div>
                     <div><p>Rata-rata suhu</p><h3 class="num" id="avg-temperature">–</h3><div class="rng num" id="rng-temperature"></div></div>
                 </div></div>
             </div>
-            <div class="col-6 col-xl-3">
+            <div class="col-6 col-md-4 col-xl">
                 <div class="card an-kpi h-100 mb-0"><div class="card-body">
                     <div class="an-ico b"><i class="mdi mdi-water-percent"></i></div>
                     <div><p>Rata-rata kelembapan</p><h3 class="num" id="avg-humidity">–</h3><div class="rng num" id="rng-humidity"></div></div>
                 </div></div>
             </div>
-            <div class="col-6 col-xl-3">
+            <div class="col-6 col-md-4 col-xl">
                 <div class="card an-kpi h-100 mb-0"><div class="card-body">
                     <div class="an-ico y"><i class="mdi mdi-volume-high"></i></div>
                     <div><p>Rata-rata kebisingan</p><h3 class="num" id="avg-noise">–</h3><div class="rng num" id="rng-noise"></div></div>
                 </div></div>
             </div>
-            <div class="col-6 col-xl-3">
+            <div class="col-6 col-md-4 col-xl">
+                <div class="card an-kpi h-100 mb-0"><div class="card-body">
+                    <div class="an-ico p"><i class="mdi mdi-flash-outline"></i></div>
+                    <div><p>Rata-rata tegangan</p><h3 class="num" id="avg-voltage">–</h3><div class="rng num" id="rng-voltage"></div></div>
+                </div></div>
+            </div>
+            <div class="col-12 col-md-4 col-xl">
                 <div class="card an-kpi h-100 mb-0"><div class="card-body">
                     <div class="an-ico o"><i class="mdi mdi-alert-circle-outline"></i></div>
                     <div><p>Anomali</p><h3 class="num" id="anomali-count">–</h3><div class="rng" id="anomali-split"></div></div>
@@ -158,6 +165,7 @@
                                 <button type="button" data-metric="temperature" aria-pressed="true">Suhu</button>
                                 <button type="button" data-metric="humidity">Kelembapan</button>
                                 <button type="button" data-metric="noise">Kebisingan</button>
+                                <button type="button" data-metric="voltage">Tegangan</button>
                             </div>
                         </div>
                         <div id="iot-chart" class="apex-charts" dir="ltr"></div>
@@ -190,12 +198,13 @@
                                 <th class="n">Suhu (°C)</th>
                                 <th class="n">Kelembapan (%)</th>
                                 <th class="n">Kebisingan (dB)</th>
+                                <th class="n">Tegangan (V)</th>
                                 <th class="n">Di luar batas</th>
                                 <th class="n">Offline</th>
                                 <th>Data terakhir</th>
                             </tr>
                         </thead>
-                        <tbody id="sensor-summary"><tr><td colspan="7" class="an-empty">Memuat…</td></tr></tbody>
+                        <tbody id="sensor-summary"><tr><td colspan="8" class="an-empty">Memuat…</td></tr></tbody>
                     </table>
                 </div>
             </div>
@@ -218,6 +227,7 @@
         temperature: { label: 'Suhu', unit: '°C' },
         humidity:    { label: 'Kelembapan', unit: '%' },
         noise:       { label: 'Kebisingan', unit: 'dB' },
+        voltage:     { label: 'Tegangan', unit: 'V' },
     };
     const TRAIN_ORDER = Array.from(document.querySelectorAll('#filter-train option')).map(o => o.value).filter(Boolean);
     const $ = (id) => document.getElementById(id);
@@ -312,8 +322,9 @@
         set('temperature', data.avg_temperature, '°C');
         set('humidity', data.avg_humidity, '%');
         set('noise', data.avg_noise, 'dB');
+        set('voltage', data.avg_voltage, 'V');
         const by = data.anomaly_by_sensor || {};
-        const thr = (by.temperature || 0) + (by.humidity || 0) + (by.noise || 0);
+        const thr = (by.temperature || 0) + (by.humidity || 0) + (by.noise || 0) + (by.voltage || 0);
         $('anomali-count').textContent = fmt(data.anomaly_count, 0);
         $('anomali-split').textContent = `${fmt(thr, 0)} di luar batas · ${fmt(data.anomaly_offline || 0, 0)} offline`;
     }
@@ -322,7 +333,7 @@
         const by = data.anomaly_by_sensor || {};
         const rows = [
             ['Suhu', by.temperature || 0, '#dc2626'], ['Kelembapan', by.humidity || 0, '#dc2626'],
-            ['Kebisingan', by.noise || 0, '#dc2626'], ['Sensor offline', data.anomaly_offline || 0, '#9ca3af'],
+            ['Kebisingan', by.noise || 0, '#dc2626'], ['Tegangan', by.voltage || 0, '#dc2626'], ['Sensor offline', data.anomaly_offline || 0, '#9ca3af'],
         ];
         const max = Math.max(1, ...rows.map(r => r[1]));
         const total = data.anomaly_count || 0;
@@ -353,10 +364,10 @@
             const stale = !r.last_seen || (Date.now() - new Date(r.last_seen).getTime()) > 10 * 60000;
             return `<tr>
                 <td><div class="src">${esc(r.train)}${r.car ? ' · Gerbong ' + esc(r.car) : ''}</div><div class="dev">${esc(r.serial)}</div></td>
-                ${cell(r.temperature)}${cell(r.humidity)}${cell(r.noise)}
+                ${cell(r.temperature)}${cell(r.humidity)}${cell(r.noise)}${cell(r.voltage)}
                 <td class="n">${cnt(r.threshold, 'bad')}</td><td class="n">${cnt(r.offline, 'off')}</td>
                 <td class="seen ${stale ? 'stale' : ''}" title="${esc(r.last_seen ?? '')}">${esc(ago(r.last_seen))}</td></tr>`;
-        }).join('') : '<tr><td colspan="7" class="an-empty">Belum ada sensor untuk kereta ini.</td></tr>';
+        }).join('') : '<tr><td colspan="8" class="an-empty">Belum ada sensor untuk kereta ini.</td></tr>';
 
         const url = new URL("{{ route('reports.range.download') }}", location.origin);
         url.searchParams.set('from', $('start-date').value);

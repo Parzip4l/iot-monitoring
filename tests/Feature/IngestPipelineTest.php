@@ -262,6 +262,10 @@ class IngestPipelineTest extends TestCase
     {
         $this->insertLogs('DEV-001', 6, today()->addHours(2), 60);
         $this->insertLogs('DEV-001', 2, today()->subDay()->addHours(2), 60);
+        // Tegangan opsional: hanya sebagian data yang punya, rata-rata tidak boleh tertarik ke 0.
+        MqttLog::where('created_at', '>=', today())->orderBy('id')->limit(3)->get()->each->update(['voltage' => 220]);
+        $this->insertLogs('DEV-001', 1, today()->addHours(5), 60);
+        MqttLog::latest('id')->first()->update(['voltage' => 220]);
         $this->artisan('iot:rollup', ['--from' => today()->subDays(2)->toDateTimeString()])->assertSuccessful();
         Anomaly::create(['device_id' => $this->dev1->id, 'sensor_type' => 'temperature', 'value' => 99]);
 
@@ -269,7 +273,9 @@ class IngestPipelineTest extends TestCase
         $daily = $this->actingAs($admin)->get(route('reports.daily'))->assertOk()->viewData('data');
 
         $this->assertSame(['total' => 2, 'active' => 1, 'active_prev' => 1], $daily['devices']);
-        $this->assertSame(6, $daily['readings']['current']);
+        $this->assertSame(7, $daily['readings']['current']);
+        $this->assertEqualsWithDelta(220, $daily['metrics']['voltage']['avg'], 0.01);
+        $this->assertEqualsWithDelta(220, $daily['trains'][0]['voltage'], 0.01);
         $this->assertSame(2, $daily['readings']['previous']);
         $this->assertEqualsWithDelta(25, $daily['metrics']['temperature']['avg'], 0.01);
         $this->assertSame(1, $daily['anomalies']['threshold']);

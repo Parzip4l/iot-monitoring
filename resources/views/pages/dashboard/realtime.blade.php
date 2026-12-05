@@ -22,6 +22,7 @@
         .dm-ico.s { background:var(--off-bg); color:var(--off); }
         .dm-ico.b { background:rgba(37,99,235,.1); color:#2563eb; }
         .dm-ico.y { background:rgba(217,119,6,.12); color:#d97706; }
+        .dm-ico.p { background:rgba(106,76,226,.1); color:#6a4ce2; }
         .dm-stat p { margin:0; color:var(--mut); font-size:13px; }
         .dm-stat h3 { margin:2px 0 0; font-size:24px; font-weight:600; letter-spacing:-.01em; }
         .dm-stat h3 small { font-size:14px; font-weight:500; color:var(--mut); }
@@ -203,6 +204,8 @@
                                     <div><h4 id="humidity-value" class="num">–</h4><p>Kelembapan</p></div></div>
                                 <div class="dm-kpi"><div class="dm-ico y"><i class="mdi mdi-volume-high"></i></div>
                                     <div><h4 id="noise-value" class="num">–</h4><p>Kebisingan</p></div></div>
+                                <div class="dm-kpi"><div class="dm-ico p"><i class="mdi mdi-flash-outline"></i></div>
+                                    <div><h4 id="voltage-value" class="num">–</h4><p>Tegangan</p></div></div>
                             </div>
                         </div>
                     </div>
@@ -211,25 +214,31 @@
 
             {{-- ===== Rata-rata ===== --}}
             <div class="row g-3 mb-3">
-                <div class="col-6 col-xl-3">
+                <div class="col-6 col-md-4 col-xl">
                     <div class="card dm-stat h-100 mb-0"><div class="card-body">
                         <div class="dm-ico r"><i class="mdi mdi-thermometer"></i></div>
                         <div><p>Rata-rata Suhu</p><h3 id="temperature-card-value" class="num">–</h3></div>
                     </div></div>
                 </div>
-                <div class="col-6 col-xl-3">
+                <div class="col-6 col-md-4 col-xl">
                     <div class="card dm-stat h-100 mb-0"><div class="card-body">
                         <div class="dm-ico b"><i class="mdi mdi-water-percent"></i></div>
                         <div><p>Rata-rata Kelembapan</p><h3 id="humidity-card-value" class="num">–</h3></div>
                     </div></div>
                 </div>
-                <div class="col-6 col-xl-3">
+                <div class="col-6 col-md-4 col-xl">
                     <div class="card dm-stat h-100 mb-0"><div class="card-body">
                         <div class="dm-ico y"><i class="mdi mdi-volume-high"></i></div>
                         <div><p>Rata-rata Kebisingan</p><h3 id="noise-card-value" class="num">–</h3></div>
                     </div></div>
                 </div>
-                <div class="col-6 col-xl-3">
+                <div class="col-6 col-md-4 col-xl">
+                    <div class="card dm-stat h-100 mb-0"><div class="card-body">
+                        <div class="dm-ico p"><i class="mdi mdi-flash-outline"></i></div>
+                        <div><p>Tegangan</p><h3 id="voltage-card-value" class="num">–</h3></div>
+                    </div></div>
+                </div>
+                <div class="col-12 col-md-4 col-xl">
                     <div class="card dm-stat h-100 mb-0"><div class="card-body">
                         <div class="dm-ico o"><i class="mdi mdi-alert-circle-outline"></i></div>
                         <div><p>Anomali Hari Ini</p><h3 id="anomaly-card-value" class="num">–</h3></div>
@@ -319,7 +328,7 @@
 
     <script>
     {
-        const SENSORS = [['temperature', 'Suhu', '°C'], ['humidity', 'Kelembapan', '%'], ['noise', 'Kebisingan', 'dB']];
+        const SENSORS = [['temperature', 'Suhu', '°C'], ['humidity', 'Kelembapan', '%'], ['noise', 'Kebisingan', 'dB'], ['voltage', 'Tegangan', 'V']];
         const STATUS = { normal: 'Normal', alert: 'Di luar batas', offline: 'Offline' };
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const fmt = (n) => n === null || n === undefined ? '–' : Number(n).toLocaleString('id-ID', { maximumFractionDigits: 1 });
@@ -347,8 +356,9 @@
         function carCard(c) {
             if (!c.devices.length) return `<div class="dm-car empty">Gerbong ${esc(c.number ?? '?')} · belum ada sensor</div>`;
             return c.devices.map(d => {
-                const vals = SENSORS.map(([k, label, unit]) => {
-                    const v = d.reading.values[k];
+                // Tegangan hanya ditampilkan bila sensor mengirimnya.
+                const vals = SENSORS.filter(([k]) => k !== 'voltage' || (d.reading.values.voltage && d.reading.values.voltage.value !== null)).map(([k, label, unit]) => {
+                    const v = d.reading.values[k] || { value: null };
                     return `<div class="${v.out ? 'out' : ''}" title="${v.out ? esc(limitText(v)) : ''}"><span>${label}</span><b class="num">${fmt(v.value)}<small>${unit}</small></b></div>`;
                 }).join('');
                 const seen = d.last_seen ? `Data terakhir ${ago(d.last_seen)}` : 'Belum pernah mengirim data';
@@ -401,12 +411,20 @@
         const baseFetch = window.fetchData;
         window.fetchData = function () { if (typeof baseFetch === 'function') baseFetch(); loadBoard(); };
 
+        // Tegangan opsional: script lama belum menampilkannya; "–" bila sensor tidak mengirim.
+        const baseSummary = window.updateSummary;
+        window.updateSummary = function (sum) {
+            if (typeof baseSummary === 'function') baseSummary(sum);
+            const v = sum && sum.voltage !== null && sum.voltage !== undefined ? fmt(sum.voltage) + ' V' : '–';
+            ['voltage-value', 'voltage-card-value'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = v; });
+        };
+
         window.updateRealtimeChart = function (rows) {
             if (typeof realtimeChart === 'undefined' || !realtimeChart) return;
             rows = rows || [];
             // Tanpa data, script lama menampilkan "0.0°C"; tampilkan "–" agar tidak dikira nilai asli.
             if (!rows.length) {
-                ['temperature-value', 'humidity-value', 'noise-value', 'temperature-card-value', 'humidity-card-value', 'noise-card-value']
+                ['temperature-value', 'humidity-value', 'noise-value', 'voltage-value', 'temperature-card-value', 'humidity-card-value', 'noise-card-value', 'voltage-card-value']
                     .forEach(id => { const el = document.getElementById(id); if (el) el.textContent = '–'; });
             }
             realtimeChart.updateOptions({ xaxis: { categories: rows.map(d => String(d.time).slice(-8, -3)) } }, false, false);

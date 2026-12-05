@@ -4,10 +4,7 @@
     <style>
         .lg { --line:var(--bs-border-color); --mut:var(--bs-secondary-color); --bad:#dc2626; }
         .lg .card { border:1px solid var(--line); box-shadow:0 1px 2px rgba(16,24,40,.04); border-radius:12px; margin-bottom:20px; }
-        .lg-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 20px; padding:18px 20px; border:1px solid var(--line); border-radius:12px 12px 0 0; background:var(--bs-body-bg); margin:4px 0 0; }
-        .lg-top { margin-bottom:20px; }
-        .lg-top .card { border-top:0; border-radius:0 0 12px 12px; margin-bottom:0; box-shadow:0 1px 2px rgba(16,24,40,.04); }
-        .lg-top .lg-filter { background:var(--bs-body-bg); border-radius:0 0 12px 12px; }
+        .lg-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 20px; padding:18px 20px; border-bottom:1px solid var(--line); }
         .lg-eyebrow { font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:#E76325; }
         .lg-head h2 { font-size:24px; font-weight:600; letter-spacing:-.015em; margin:4px 0 2px; }
         .lg-head .sub { color:var(--mut); font-size:13.5px; margin:0; }
@@ -84,8 +81,11 @@
     };
     $cols = [['temperature', 'Suhu', '°C'], ['humidity', 'Kelembapan', '%'], ['noise', 'Kebisingan', 'dB']];
 @endphp
-<div class="lg">
-  <div class="lg-top">
+<x-breadcrub pagetitle="LRTJ" subtitle="Analytics" title="Log Data" />
+
+<div class="container-fluid lg">
+  <div class="page-content-wrapper">
+    <div class="card">
     <div class="lg-head">
         <div>
             <div class="lg-eyebrow">Analytics</div>
@@ -128,7 +128,6 @@
         </div>
     </div>
 
-    <div class="card">
         <form method="GET" class="lg-filter" id="lg-filter">
             <div class="f-train">
                 <label for="f-train">Kereta</label>
@@ -173,7 +172,6 @@
             </div>
         </form>
     </div>
-  </div>
 
     <div class="card">
         <div class="lg-bar">
@@ -253,6 +251,7 @@
             @endif
         @endif
     </div>
+  </div>
 </div>
 @endsection
 @section('scripts')

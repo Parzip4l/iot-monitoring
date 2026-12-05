@@ -11,12 +11,12 @@
         .rp .sec-sub { color:var(--mut); font-size:12.5px; margin:2px 0 0; }
 
         /* Header */
-        .rp-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px 20px; padding:18px 20px; border:1px solid var(--line); border-radius:12px; background:var(--bs-body-bg); box-shadow:0 1px 2px rgba(16,24,40,.04); margin:4px 0 20px; }
+        .rp .rp-head { display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px 20px; padding:18px 20px; }
         .rp-head .src { color:var(--mut); font-size:12.5px; margin:4px 0 0; }
         .rp-eyebrow { font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:#E76325; }
         .rp-head h2 { font-size:24px; font-weight:600; letter-spacing:-.015em; margin:4px 0 0; }
         .rp-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
-        .rp-nav { display:inline-flex; align-items:center; border:1px solid var(--line); border-radius:8px; background:var(--bs-body-bg); }
+        .rp-nav { display:inline-flex; align-items:center; border:1px solid var(--line); border-radius:8px; }
         .rp-nav a, .rp-nav span.dis { display:grid; place-items:center; width:34px; height:36px; color:inherit; font-size:18px; }
         .rp-nav span.dis { color:var(--mut); opacity:.4; }
         .rp-nav input { border:0; border-left:1px solid var(--line); border-right:1px solid var(--line); border-radius:0; height:36px; width:auto; font-size:14px; box-shadow:none !important; background:transparent; }
@@ -30,9 +30,9 @@
         .rp-brief li::before { content:counter(b); flex:none; width:22px; height:22px; border-radius:50%; background:var(--bs-tertiary-bg); color:var(--mut); font-size:12px; font-weight:600; display:grid; place-items:center; margin-top:1px; }
 
         /* KPI */
-        .rp-kpis { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); border:1px solid var(--line); border-radius:12px; background:var(--bs-body-bg); margin-bottom:20px; box-shadow:0 1px 2px rgba(16,24,40,.04); }
-        .rp-kpi { padding:18px 20px; min-width:0; }
-        .rp-kpi + .rp-kpi { border-left:1px solid var(--line); }
+        .rp .rp-kpis { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:1px; background:var(--line); overflow:hidden; }
+        .rp-kpi { padding:18px 20px; min-width:0; background:var(--bs-card-bg, #fff); }
+        @media (min-width:1400px) { .rp .rp-kpis { grid-template-columns:repeat(6, minmax(0,1fr)); } }
         .rp-kpi p { margin:0; color:var(--mut); font-size:13px; display:flex; align-items:center; gap:6px; }
         .rp-kpi p i { font-size:16px; }
         .rp-kpi .v { font-size:28px; font-weight:600; letter-spacing:-.02em; margin:6px 0 2px; line-height:1.1; white-space:nowrap; }
@@ -44,9 +44,9 @@
         .rp-delta span { font-weight:400; color:var(--mut); margin-left:3px; }
 
         /* Grafik */
-        .rp-multi { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:0; }
-        .rp-multi > div { padding:4px 16px 0; min-width:0; }
-        .rp-multi > div + div { border-left:1px solid var(--line); }
+        .rp-multi { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:24px 32px; }
+        .rp-multi > div { min-width:0; }
+        @media (min-width:1400px) { .rp-multi { grid-template-columns:repeat(4, minmax(0,1fr)); } }
         .rp-multi h6 { font-size:13.5px; font-weight:600; margin:0; display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
         .rp-multi h6 small { font-weight:400; color:var(--mut); font-size:12px; }
         .rp-legend { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:12.5px; color:var(--mut); }
@@ -86,29 +86,14 @@
         .rp-clear { display:flex; gap:10px; align-items:center; padding:14px; border-radius:10px; background:rgba(22,163,74,.08); color:var(--ok); font-size:14px; font-weight:500; margin-top:12px; }
         @media (min-width:1200px) { .rp .rp-eq { height:calc(100% - 20px); } }
 
-        @media (max-width:1199.98px) {
-            .rp-kpis { grid-template-columns:repeat(3, minmax(0,1fr)); }
-            .rp-kpi:nth-child(4) { border-left:0; }
-            .rp-kpi:nth-child(n+4) { border-top:1px solid var(--line); }
-        }
         @media (max-width:991.98px) {
             .rp-multi { grid-template-columns:minmax(0,1fr); }
-            .rp-multi > div + div { border-left:0; border-top:1px solid var(--line); padding-top:16px; margin-top:8px; }
         }
         @media (max-width:767.98px) {
             .rp-head h2 { font-size:20px; }
             .rp-head { padding:16px; }
-            .rp-kpis { grid-template-columns:repeat(2, minmax(0,1fr)); }
+            .rp .rp-kpis { grid-template-columns:repeat(2, minmax(0,1fr)); }
             .rp-kpi { padding:14px; }
-            .rp-kpi + .rp-kpi { border-left:0; }
-            .rp-kpi:nth-child(even) { border-left:1px solid var(--line); }
-            .rp-kpi:nth-child(n+2) { border-top:0; }
-            .rp-kpi:nth-child(n+3) { border-top:1px solid var(--line); }
-            .rp-kpi:first-child { grid-column:1 / -1; }
-            .rp-kpi:first-child + .rp-kpi { border-left:0; border-top:1px solid var(--line); }
-            .rp-kpi:nth-child(3) { border-left:1px solid var(--line); }
-            .rp-kpi:nth-child(4) { border-left:0; }
-            .rp-kpi:nth-child(5) { border-left:1px solid var(--line); }
             .rp-kpi .v { font-size:22px; }
             .rp-long, .rp-print { display:none !important; }
             .rp .card-body { padding:16px; }
@@ -116,7 +101,7 @@
         @media print {
             .topnav, .navbar-header, header, footer, .footer, .rp-tools, .page-title-box, .right-bar { display:none !important; }
             .page-content { padding:0 !important; margin:0 !important; }
-            .rp .card, .rp-kpis { box-shadow:none; break-inside:avoid; }
+            .rp .card { box-shadow:none; break-inside:avoid; }
             body { background:#fff !important; }
         }
     </style>
@@ -126,9 +111,10 @@
     $d = $data;
     $fmt = fn($n, $dec = 1) => $n === null ? '–' : number_format((float) $n, $dec, ',', '.');
     $prevWord = $type === 'daily' ? 'kemarin' : 'bulan lalu';
-    $units = ['temperature' => '°C', 'humidity' => '%', 'noise' => 'dB'];
-    $names = ['temperature' => 'Suhu', 'humidity' => 'Kelembapan', 'noise' => 'Kebisingan'];
-    $icons = ['temperature' => 'mdi-thermometer', 'humidity' => 'mdi-water-percent', 'noise' => 'mdi-volume-high'];
+    $units = ['temperature' => '°C', 'humidity' => '%', 'noise' => 'dB', 'voltage' => 'V'];
+    $sensors = ['temperature', 'humidity', 'noise', 'voltage'];
+    $names = ['temperature' => 'Suhu', 'humidity' => 'Kelembapan', 'noise' => 'Kebisingan', 'voltage' => 'Tegangan'];
+    $icons = ['temperature' => 'mdi-thermometer', 'humidity' => 'mdi-water-percent', 'noise' => 'mdi-volume-high', 'voltage' => 'mdi-flash-outline'];
     $delta = function ($cur, $prev, $dec = 1, $lowerIsBetter = null) use ($fmt) {
         if ($cur === null || $prev === null) return null;
         $diff = $cur - $prev;
@@ -139,8 +125,11 @@
     };
     $anomDelta = $d['anomalies']['total_prev'] || $d['anomalies']['total'] ? $delta($d['anomalies']['total'], $d['anomalies']['total_prev'], 0, true) : null;
 @endphp
-<div class="rp">
-    <div class="rp-head">
+<x-breadcrub pagetitle="LRTJ" subtitle="Reports" title="{{ $title }}" />
+
+<div class="container-fluid rp">
+  <div class="page-content-wrapper">
+    <div class="card rp-head">
         <div>
             <div class="rp-eyebrow">{{ $title }} · Ringkasan Eksekutif</div>
             <h2>{{ $label }}</h2>
@@ -178,7 +167,7 @@
     </div>
 
     {{-- Angka utama --}}
-    <div class="rp-kpis">
+    <div class="card rp-kpis">
         <div class="rp-kpi">
             <p><i class="mdi mdi-access-point"></i> Sensor aktif</p>
             <div class="v num">{{ $d['devices']['active'] }}<small>/ {{ $d['devices']['total'] }}</small></div>
@@ -192,7 +181,7 @@
             <div class="meta num">{{ $d['anomalies']['threshold'] }} di luar batas · {{ $d['anomalies']['offline'] }} offline</div>
             @if ($anomDelta)<div class="rp-delta {{ $anomDelta['cls'] }}"><i class="mdi {{ $anomDelta['icon'] }}"></i>{{ $anomDelta['text'] }}<span>vs {{ $prevWord }}</span></div>@endif
         </div>
-        @foreach (['temperature', 'humidity', 'noise'] as $s)
+        @foreach ($sensors as $s)
             @php $m = $d['metrics'][$s]; $x = $delta($m['avg'], $m['avg_prev']); @endphp
             <div class="rp-kpi">
                 <p><i class="mdi {{ $icons[$s] }}"></i> {{ $names[$s] }}<span class="rp-long"> rata-rata</span></p>
@@ -218,7 +207,7 @@
                 </div>
             </div>
             <div class="rp-multi">
-                @foreach (['temperature', 'humidity', 'noise'] as $s)
+                @foreach ($sensors as $s)
                     <div>
                         <h6>{{ $names[$s] }} <small>{{ $units[$s] }}</small></h6>
                         <div id="trend-{{ $s }}"></div>
@@ -292,6 +281,7 @@
                             <th class="n">Suhu</th>
                             <th class="n">Kelembapan</th>
                             <th class="n">Kebisingan</th>
+                            <th class="n">Tegangan</th>
                             <th class="n">Di luar batas</th>
                             <th class="n">Offline</th>
                         </tr>
@@ -309,11 +299,12 @@
                                 <td class="n">{{ $fmt($t['temperature']) }}@if ($t['temperature'] !== null)<span class="muted"> °C</span>@endif</td>
                                 <td class="n">{{ $fmt($t['humidity']) }}@if ($t['humidity'] !== null)<span class="muted"> %</span>@endif</td>
                                 <td class="n">{{ $fmt($t['noise']) }}@if ($t['noise'] !== null)<span class="muted"> dB</span>@endif</td>
+                                <td class="n">{{ $fmt($t['voltage']) }}@if ($t['voltage'] !== null)<span class="muted"> V</span>@endif</td>
                                 <td class="n"><span class="rp-cnt {{ $t['threshold'] ? 'bad' : 'zero' }}">{{ $t['threshold'] }}</span></td>
                                 <td class="n"><span class="rp-cnt {{ $t['offline'] ? 'off' : 'zero' }}">{{ $t['offline'] }}</span></td>
                             </tr>
                         @empty
-                            <tr><td colspan="7" class="text-center muted py-4">Belum ada kereta.</td></tr>
+                            <tr><td colspan="8" class="text-center muted py-4">Belum ada kereta.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -345,7 +336,7 @@
             </div>
         </div>
     @endif
-
+  </div>
 </div>
 @endsection
 @section('scripts')
@@ -353,8 +344,7 @@
     (function () {
         const D = @json($data);
         const DAILY = @json($type === 'daily');
-        const UNITS = { temperature: '°C', humidity: '%', noise: 'dB' };
-        const NAMES = { temperature: 'Suhu', humidity: 'Kelembapan', noise: 'Kebisingan' };
+        const UNITS = { temperature: '°C', humidity: '%', noise: 'dB', voltage: 'V' };
         const BLUE = '#257de0';
         const ts = t => new Date(t.replace(' ', 'T')).getTime();
         const nf = (v, d = 1) => v == null ? '–' : Number(v).toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -371,7 +361,7 @@
             legend: { show: false },
         };
 
-        ['temperature', 'humidity', 'noise'].forEach(function (s) {
+        ['temperature', 'humidity', 'noise', 'voltage'].forEach(function (s) {
             const el = document.getElementById('trend-' + s);
             const pts = D.series.filter(p => p[s] && p[s].avg != null);
             if (!pts.length) { el.innerHTML = '<div class="rp-empty">Tidak ada data</div>'; return; }
