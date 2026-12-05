@@ -183,7 +183,9 @@ class IngestPipelineTest extends TestCase
         $this->actingAs($this->user())
             ->get('/dashboard')
             ->assertOk()
-            ->assertViewHas('board', fn($b) => $b['summary']['online'] === 1 && $b['summary']['offline'] === 1);
+            ->assertViewHas('deviceOnline', 1)
+            ->assertViewHas('deviceOffline', 1)
+            ->assertViewHas('keretaAktif', 1);
     }
 
     public function test_realtime_board_flags_out_of_range_and_offline_sensors(): void
