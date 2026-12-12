@@ -115,6 +115,42 @@ class IngestPipelineTest extends TestCase
         $this->assertTrue($this->dev1->refresh()->isOnline());
     }
 
+    public function test_online_device_without_recent_measurements_is_not_marked_normal(): void
+    {
+        $this->ingest('DEV-001,25,60,NaN,')->assertStatus(422);
+        $this->insertLogs('DEV-002', 1, now()->subHour(), 60);
+        $this->dev2->update(['last_seen_at' => now()]);
+
+        $this->actingAs($this->user())->getJson('/api/monitoring/board')->assertOk()
+            ->assertJsonPath('summary.online', 2)
+            ->assertJsonPath('trains.0.status', 'no_data')
+            ->assertJsonPath('trains.0.cars.0.status', 'no_data')
+            ->assertJsonPath('trains.0.devices.0.status', 'no_data')
+            ->assertJsonPath('trains.0.devices.1.status', 'no_data')
+            ->assertJsonPath('trains.0.devices.1.reading.values.temperature.value', null);
+    }
+
+    public function test_lrv3_noise_placeholder_keeps_real_measurements_on_the_board(): void
+    {
+        $this->dev2->update(['serial_number' => 'train1-4', 'topic' => 'sensor/lrv']);
+        MqttSetting::create(['device_id' => (string) $this->dev2->id, 'topic' => 'sensor/lrt3']);
+        $payload = 'train1-4,24.5,43.3,noise1,2026-12-12 22:09:22';
+
+        $this->postJson('/api/mqtt/store', ['topic' => 'sensor/lrt3', 'payload' => $payload],
+            ['X-API-Key' => self::KEY])->assertOk();
+        $log = MqttLog::sole();
+        $this->assertSame($payload, $log->payload);
+        $this->assertNull($log->noise);
+        $this->assertNull($log->voltage);
+        $device = $this->actingAs($this->user())->getJson('/api/monitoring/board')->assertOk()
+            ->json('trains.0.cars.1.devices.0');
+        $this->assertSame('train1-4', $device['serial']);
+        $this->assertSame('normal', $device['status']);
+        $this->assertSame(24.5, $device['reading']['values']['temperature']['value']);
+        $this->assertSame(43.3, $device['reading']['values']['humidity']['value']);
+        $this->assertNull($device['reading']['values']['noise']['value']);
+    }
+
     public function test_unknown_device_returns_404(): void
     {
         $this->ingest('DEV-999,25,60,100,')->assertNotFound();

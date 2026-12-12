@@ -44,8 +44,9 @@ final class SensorPayload
         $errors = [];
 
         $values = ['temperature' => $temp, 'humidity' => $hum];
-        // Noise kosong berarti tidak ada pengukuran. RAW "0" tetap valid (30 dB).
-        if ($noiseRaw !== '') {
+        // Firmware LRV mengirim "noise1" saat tidak ada angka kebisingan.
+        // RAW "0" tetap valid (30 dB). Teks lain tetap harus lolos validasi.
+        if ($noiseRaw !== '' && strcasecmp($noiseRaw, 'noise1') !== 0) {
             $values['noise_raw'] = $noiseRaw;
         }
 

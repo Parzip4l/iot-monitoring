@@ -14,7 +14,8 @@ use Illuminate\Support\Collection;
  * dikelompokkan per kereta, plus ringkasan "apa yang perlu dicek sekarang".
  *
  * Status sensor:
- * - offline : tidak ada data dalam iot.online_window_minutes terakhir;
+ * - offline : tidak ada pesan dalam iot.online_window_minutes terakhir;
+ * - no_data : online, belum ada pembacaan valid dalam rentang tersebut;
  * - alert   : online, ada nilai di luar batas (threshold) device itu;
  * - normal  : online, semua nilai dalam batas.
  */
@@ -112,10 +113,10 @@ class RealtimeBoard
         return $trains->sortBy('name', SORT_NATURAL)->values()->all();
     }
 
-    /** Status terburuk dari sekumpulan sensor: alert > offline > normal; null jika tidak ada sensor. */
+    /** Status terburuk dari sekumpulan sensor, null jika tidak ada sensor. */
     private function worst(Collection $devices): ?string
     {
-        foreach (['alert', 'offline', 'normal'] as $status) {
+        foreach (['alert', 'offline', 'no_data', 'normal'] as $status) {
             if ($devices->contains('status', $status)) {
                 return $status;
             }
@@ -146,6 +147,13 @@ class RealtimeBoard
 
     private function row(Device $device, ?MqttLog $log, Collection $limits): array
     {
+        $online = $device->isOnline();
+        // Pesan yang ditolak tetap memperbarui last_seen_at. Jangan tampilkan
+        // pengukuran lama sebagai pembacaan terkini setelah perangkat aktif lagi.
+        if ($online && ! $log?->created_at?->gte(Device::onlineSince())) {
+            $log = null;
+        }
+
         $values = [];
         $breaches = [];
 
@@ -168,7 +176,12 @@ class RealtimeBoard
             ];
         }
 
-        $online = $device->isOnline();
+        $status = match (true) {
+            ! $online => 'offline',
+            ! collect($values)->contains(fn($v) => $v['value'] !== null) => 'no_data',
+            $breaches !== [] => 'alert',
+            default => 'normal',
+        };
 
         return [
             'id'        => $device->id,
@@ -178,7 +191,7 @@ class RealtimeBoard
             'train'     => $device->train->name ?? 'Tanpa kereta',
             'car_id'    => $device->car_id,
             'car'       => $device->cars->car_number ?? null,
-            'status'    => ! $online ? 'offline' : ($breaches ? 'alert' : 'normal'),
+            'status'    => $status,
             'breaches'  => $online ? $breaches : [],
             'last_seen' => $device->last_seen_at?->toIso8601String(),
             'reading'   => [

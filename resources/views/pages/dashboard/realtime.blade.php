@@ -30,6 +30,7 @@
         .dm-pill::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; }
         .dm-pill.is-normal, .dm-pill.is-on { color:var(--ok); background:var(--ok-bg); }
         .dm-pill.is-alert { color:var(--bad); background:var(--bad-bg); }
+        .dm-pill.is-no_data { color:#a16207; background:rgba(245,158,11,.13); }
         .dm-pill.is-offline, .dm-pill.is-none { color:var(--off); background:var(--off-bg); }
 
         /* Diagram kereta */
@@ -40,6 +41,7 @@
         .dm-tabs button.active { border-color:#E76325; color:#E76325; background:rgba(231,99,37,.06); }
         .dm-tabs i { width:8px; height:8px; border-radius:50%; background:var(--c, #c4c9d1); }
         .dm .is-normal { --c:var(--ok); } .dm .is-alert { --c:var(--bad); } .dm .is-offline { --c:#9ca3af; }
+        .dm .is-no_data { --c:#d97706; }
 
         .train-slider { position:relative; overflow:hidden; padding:0 44px; }
         .train-slider .swiper-wrapper { align-items:flex-start; transition-property:transform, height; }
@@ -186,7 +188,7 @@
                     </div>
 
                     <div class="dm-legend">
-                        <span class="is-normal">Normal</span><span class="is-alert">Di luar batas</span><span class="is-offline">Offline</span><span>Belum ada sensor</span>
+                        <span class="is-normal">Normal</span><span class="is-alert">Di luar batas</span><span class="is-no_data">Tanpa data terbaru</span><span class="is-offline">Offline</span><span>Belum ada sensor</span>
                     </div>
                 </div>
             </div>
@@ -334,7 +336,7 @@
     <script>
     {
         const SENSORS = [['temperature', 'Suhu', '°C', 'mdi-thermometer'], ['humidity', 'Kelembapan', '%', 'mdi-water-percent'], ['noise', 'Kebisingan', 'dB', 'mdi-volume-high'], ['voltage', 'Tegangan', 'V', 'mdi-flash-outline']];
-        const STATUS = { normal: 'Normal', alert: 'Di luar batas', offline: 'Offline' };
+        const STATUS = { normal: 'Normal', alert: 'Di luar batas', no_data: 'Tanpa data terbaru', offline: 'Offline' };
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const fmt = (n) => n === null || n === undefined ? '–' : Number(n).toLocaleString('id-ID', { maximumFractionDigits: 1 });
         const ago = (iso) => {
@@ -355,6 +357,7 @@
             if (bad) return ['alert', `${bad} di luar batas`];
             if (off === t.devices.length) return ['offline', 'Offline'];
             if (off) return ['offline', `${off} offline`];
+            if (t.status === 'no_data') return ['no_data', STATUS.no_data];
             return ['normal', 'Normal'];
         }
 
@@ -366,7 +369,9 @@
                     const val = v.value === null || v.value === undefined ? '–' : `${fmt(v.value)}<small>${unit}</small>`;
                     return `<div class="${v.out ? 'out' : ''}" title="${v.out ? esc(limitText(v)) : ''}"><span><i class="mdi ${icon}"></i>${label}</span><b class="num">${val}</b></div>`;
                 }).join('');
-                const seen = d.last_seen ? `Data terakhir ${ago(d.last_seen)}` : 'Belum pernah mengirim data';
+                const seen = d.reading.at && d.status !== 'no_data'
+                    ? `Pengukuran terakhir ${ago(d.reading.at)}`
+                    : d.last_seen ? `Pesan terakhir ${ago(d.last_seen)}` : 'Belum pernah mengirim data';
                 return `<div class="dm-car is-${d.status}">
                     <div class="top"><span>Gerbong ${esc(c.number ?? '?')}<small>${esc(d.serial)}</small></span><span class="dm-pill is-${d.status}">${STATUS[d.status]}</span></div>
                     <div class="vals">${vals}</div><footer><i class="mdi mdi-clock-outline"></i>${seen}</footer></div>`;
@@ -389,7 +394,7 @@
                     `<div class="dm-mark is-${c.status || 'none'}"><span>Gerbong ${esc(c.number ?? '?')}</span><b></b></div>`).join('');
                 slide.querySelector('[data-role=cars]').innerHTML = cars.map(carCard).join('');
                 const tab = document.querySelector(`#dm-tabs button[data-train-id="${t.id}"]`);
-                if (tab) { tab.classList.remove('is-normal', 'is-alert', 'is-offline', 'is-none'); tab.classList.add('is-' + st); }
+                if (tab) { tab.classList.remove('is-normal', 'is-alert', 'is-no_data', 'is-offline', 'is-none'); tab.classList.add('is-' + st); }
             });
             if (typeof trainSwiper !== 'undefined' && trainSwiper && trainSwiper.updateAutoHeight) trainSwiper.updateAutoHeight(0);
 
