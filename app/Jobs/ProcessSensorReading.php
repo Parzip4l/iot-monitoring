@@ -27,7 +27,7 @@ class ProcessSensorReading implements ShouldQueue
     public array $backoff = [5, 30];
 
     /**
-     * @param array{temperature: float, humidity: float, noise: float} $values
+     * @param array{temperature: float, humidity: float, noise?: float, voltage?: float} $values
      */
     public function __construct(
         public int $mqttLogId,

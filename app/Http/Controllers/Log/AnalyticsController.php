@@ -97,7 +97,7 @@ class AnalyticsController extends Controller
         return response()->json([
             'avg_temperature' => round((float) $kpi->t, 2),
             'avg_humidity'    => round((float) $kpi->h, 2),
-            'avg_noise'       => round((float) $kpi->n, 2),
+            'avg_noise'       => $this->num($kpi->n),
             // Tegangan opsional: null jika tidak ada sensor yang mengirimnya.
             'avg_voltage'     => $this->num($kpi->v),
             'anomaly_count'   => $anomalyCount,

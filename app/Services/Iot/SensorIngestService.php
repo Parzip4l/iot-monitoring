@@ -6,6 +6,7 @@ use App\Events\MonitoringUpdated;
 use App\Jobs\ProcessSensorReading;
 use App\Models\General\Device;
 use App\Models\General\MqttLog;
+use App\Models\General\MqttSetting;
 use App\Support\Iot\SensorPayload;
 use Illuminate\Support\Facades\Log;
 
@@ -69,8 +70,8 @@ class SensorIngestService
      * Firmware memakai nama sensor yang sama di setiap kereta ("train1-1" ada di
      * sensor/lrt1, sensor/lrt2, ...). Identitas unik = topic + nama sensor:
      * 1. serial "<segmen terakhir topic>:<nama>", mis. "lrt6:train1-1";
-     * 2. serial "<nama>" saja, hanya jika topic device kosong atau sama dengan
-     *    topic pesan, supaya data kereta lain tidak tercampur ke device ini.
+     * 2. serial "<nama>" dengan topic kosong, topic perangkat yang sesuai,
+     *    atau langganan MQTT yang terikat langsung ke perangkat tersebut.
      */
     public function resolveDevice(string $topic, string $serial): ?Device
     {
@@ -89,6 +90,11 @@ class SensorIngestService
             return $device;
         }
 
-        return null;
+        // Subscriber Node memakai mqtt_settings.topic yang bisa berbeda dari devices.topic.
+        $subscribed = MqttSetting::where('device_id', (string) $device->id)
+            ->where('topic', $topic)
+            ->exists();
+
+        return $subscribed ? $device : null;
     }
 }

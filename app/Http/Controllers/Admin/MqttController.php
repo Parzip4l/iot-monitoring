@@ -63,7 +63,7 @@ class MqttController extends Controller
                                 ->format('d M Y H:i:s'),
                 'temperature' => $row->temperature,
                 'humidity'    => $row->humidity,
-                'noise'       => $row->noise ?? 0,
+                'noise'       => $row->noise,
                 'voltage'     => $row->voltage,
             ])
             ->reverse()
@@ -172,7 +172,7 @@ class MqttController extends Controller
         return [
             'temperature'  => $latestLog->temperature ?? 0,
             'humidity'     => $latestLog->humidity ?? 0,
-            'noise'        => $latestLog->noise ?? 0,
+            'noise'        => $latestLog?->noise,
             'voltage'      => $latestLog->voltage ?? null,
             'devices'      => $totalDevices,
             'alerts'       => $alertsToday,

@@ -315,7 +315,7 @@
     function renderKpi() {
         const s = data.range_stats || {};
         const set = (k, avg, unit) => {
-            $('avg-' + k).innerHTML = data.total_points ? `${fmt(avg)}<small>${unit}</small>` : '–';
+            $('avg-' + k).innerHTML = data.total_points && avg != null ? `${fmt(avg)}<small>${unit}</small>` : '–';
             const r = s[k];
             $('rng-' + k).textContent = data.total_points && r && r.min !== null ? `min ${fmt(r.min)} · maks ${fmt(r.max)} ${unit}` : 'Tidak ada data';
         };

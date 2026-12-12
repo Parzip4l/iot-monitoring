@@ -18,8 +18,8 @@ final class SensorPayload
         public readonly string $serial,
         public readonly float $temperature,
         public readonly float $humidity,
-        public readonly float $noiseRaw,
-        public readonly float $noiseDb,
+        public readonly ?float $noiseRaw,
+        public readonly ?float $noiseDb,
         public readonly ?float $voltageRaw,
         public readonly ?float $voltage,
         public readonly ?Carbon $deviceTimestamp,
@@ -43,7 +43,13 @@ final class SensorPayload
         $ranges = config('iot.ranges');
         $errors = [];
 
-        foreach (['temperature' => $temp, 'humidity' => $hum, 'noise_raw' => $noiseRaw] as $field => $value) {
+        $values = ['temperature' => $temp, 'humidity' => $hum];
+        // Noise kosong berarti tidak ada pengukuran. RAW "0" tetap valid (30 dB).
+        if ($noiseRaw !== '') {
+            $values['noise_raw'] = $noiseRaw;
+        }
+
+        foreach ($values as $field => $value) {
             if (! is_numeric($value)) {
                 $errors[$field] = "{$field} bukan angka: '{$value}'";
                 continue;
@@ -54,7 +60,7 @@ final class SensorPayload
             }
         }
 
-        $noiseRawValue = is_numeric($noiseRaw) ? (float) $noiseRaw : 0.0;
+        $noiseRawValue = is_numeric($noiseRaw) ? (float) $noiseRaw : null;
 
         // Tegangan opsional: hanya diproses jika field-nya ada & tidak kosong.
         $voltageRaw = null;
@@ -76,7 +82,7 @@ final class SensorPayload
             temperature: is_numeric($temp) ? (float) $temp : 0.0,
             humidity: is_numeric($hum) ? (float) $hum : 0.0,
             noiseRaw: $noiseRawValue,
-            noiseDb: self::noiseDb($noiseRawValue),
+            noiseDb: $noiseRawValue !== null ? self::noiseDb($noiseRawValue) : null,
             voltageRaw: $voltageRaw,
             voltage: $voltageRaw !== null ? self::voltage($voltageRaw) : null,
             deviceTimestamp: self::parseTimestamp($timestamp),
@@ -104,7 +110,7 @@ final class SensorPayload
         return $this->errors === [];
     }
 
-    /** @return array<string, float> nilai per sensor_type (voltage hanya jika ada) */
+    /** @return array<string, float> Hanya nilai yang terukur untuk pemeriksaan threshold. */
     public function sensorValues(): array
     {
         return array_filter([

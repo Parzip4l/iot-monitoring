@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\General\Anomaly;
 use App\Models\General\Device;
 use App\Models\General\MqttLog;
+use App\Models\General\MqttSetting;
 use App\Models\General\SensorThreshold;
 use App\Models\TrainManagement\TrainCars;
 use App\Models\TrainManagement\TrainConfig;
@@ -117,6 +118,50 @@ class IngestPipelineTest extends TestCase
     public function test_unknown_device_returns_404(): void
     {
         $this->ingest('DEV-999,25,60,100,')->assertNotFound();
+    }
+
+    public function test_only_an_explicit_subscription_for_this_device_can_override_its_old_topic(): void
+    {
+        $this->dev1->update(['serial_number' => 'train1-4', 'topic' => 'sensor/lrv']);
+        $post = fn() => $this->postJson('/api/mqtt/store', [
+            'topic' => 'sensor/lrt3', 'payload' => 'train1-4,24.3,48,0,2026-12-12 21:54:53',
+        ], ['X-API-Key' => self::KEY]);
+
+        MqttSetting::create(['device_id' => (string) $this->dev2->id, 'topic' => 'sensor/lrt3']);
+        $post()->assertNotFound();
+        $this->assertNull($this->dev1->refresh()->last_seen_at);
+
+        $setting = MqttSetting::create(['device_id' => (string) $this->dev1->id, 'topic' => 'sensor/lrt3']);
+        $post()->assertOk()->assertJsonPath('data.device_id', 'train1-4');
+        $this->assertEquals(30, MqttLog::sole()->noise);
+        $setting->delete();
+        $post()->assertNotFound();
+        $this->assertSame(1, MqttLog::count());
+    }
+
+    public function test_empty_noise_preserves_temperature_and_humidity_without_a_false_noise_alarm(): void
+    {
+        $this->dev1->update(['serial_number' => 'train10-3', 'topic' => 'sensor/lrt1']);
+        SensorThreshold::create([
+            'device_id' => (string) $this->dev1->id, 'sensor_type' => 'noise', 'min_value' => 40,
+        ]);
+        $headers = ['X-API-Key' => self::KEY];
+        $this->postJson('/api/mqtt/store', [
+            'topic' => 'sensor/lrt1', 'payload' => 'train10-3,22.5,57.3,,2026-12-12 21:54:54',
+        ], $headers)->assertOk();
+        $log = MqttLog::sole();
+        $this->assertEquals(22.5, $log->temperature);
+        $this->assertEquals(57.3, $log->humidity);
+        $this->assertNull($log->noise);
+        $this->assertTrue($this->dev1->refresh()->isOnline());
+        $this->assertSame(0, Anomaly::count());
+        $this->getJson('/api/monitoring/realtime', $headers)->assertOk()
+            ->assertJsonPath('summary.noise', null)->assertJsonPath('sensors.0.noise', null);
+
+        $this->postJson('/api/mqtt/store', [
+            'topic' => 'sensor/lrt1', 'payload' => 'train10-3,22.5,57.3,NaN,2026-12-12 21:55:00',
+        ], $headers)->assertStatus(422);
+        $this->assertSame(1, MqttLog::count());
     }
 
     public function test_threshold_violation_creates_anomaly_and_cache_is_invalidated(): void

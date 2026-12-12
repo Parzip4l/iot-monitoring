@@ -416,12 +416,18 @@
         const baseFetch = window.fetchData;
         window.fetchData = function () { if (typeof baseFetch === 'function') baseFetch(); loadBoard(); };
 
-        // Tegangan opsional: script lama belum menampilkannya; "–" bila sensor tidak mengirim.
+        // Tampilkan tanda kosong untuk pembacaan opsional yang tidak dikirim.
         const baseSummary = window.updateSummary;
         window.updateSummary = function (sum) {
             if (typeof baseSummary === 'function') baseSummary(sum);
-            const v = sum && sum.voltage !== null && sum.voltage !== undefined ? fmt(sum.voltage) + ' V' : '–';
-            ['voltage-value', 'voltage-card-value'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = v; });
+            for (const [sensor, unit] of [['voltage', 'V'], ['noise', 'dB']]) {
+                const value = sum?.[sensor];
+                const text = value == null ? '–' : fmt(value) + ' ' + unit;
+                for (const id of [sensor + '-value', sensor + '-card-value']) {
+                    const el = document.getElementById(id);
+                    if (el) el.textContent = text;
+                }
+            }
         };
 
         window.updateRealtimeChart = function (rows) {
