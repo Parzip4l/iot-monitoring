@@ -219,6 +219,67 @@ class IngestPipelineTest extends TestCase
         $this->assertStringContainsString('melebihi batas maks', $anomaly->displayMessage());
     }
 
+    // ---------- Pengaturan subscriber ----------
+
+    public function test_sync_mqtt_previews_then_repairs_only_selected_subscriber_settings(): void
+    {
+        $serials = ['train2-3', 'train2-4', 'train3-1', 'train3-4', 'train5-1', 'train5-2',
+            'train6-1', 'train6-2', 'train6-3', 'train6-4'];
+        foreach ($serials as $serial) {
+            $device = $this->device($serial, $this->car1);
+            $device->update(['topic' => 'sensor/lrv']);
+            MqttSetting::create([
+                'device_id' => (string) $device->id,
+                'topic' => $serial === 'train2-4' ? 'sensor/lrv1' : 'sensor/lrv',
+                'interval' => match (substr($serial, 0, 6)) {
+                    'train2' => 20, 'train3' => 2000, default => 20000,
+                },
+            ]);
+        }
+        $other = MqttSetting::create(['device_id' => (string) $this->dev1->id, 'topic' => 'sensor/lrv', 'interval' => 20000]);
+        $args = ['topic' => 'sensor/lrv', 'serials' => $serials, '--interval' => '20'];
+        $this->artisan('iot:sync-mqtt', $args)->assertSuccessful();
+        $this->assertSame(1, MqttSetting::where('topic', 'sensor/lrv')->where('interval', 20)->count());
+
+        $args['--apply'] = true;
+        $this->artisan('iot:sync-mqtt', $args)->expectsOutput('9 pengaturan MQTT diperbarui.')->assertSuccessful();
+        $this->artisan('iot:sync-mqtt', $args)->expectsOutput('0 pengaturan MQTT diperbarui.')->assertSuccessful();
+        $this->assertEquals(20000, $other->refresh()->interval);
+        $settings = $this->getJson('/api/mqtt/settings', ['X-API-Key' => self::KEY])->assertOk()->json('settings');
+        $live = collect($settings)->where('topic', 'sensor/lrv')->where('interval', 20);
+        $this->assertEqualsCanonicalizing($serials, $live->pluck('device.serial_number')->all());
+        $this->assertSame(0, MqttLog::count());
+
+        $samples = [
+            'train2-3,25.3,57.8,0', 'train2-4,22.9,55.8,0', 'train3-1,25.9,67.5,0',
+            'train3-4,25.9,67.5,noise1', 'train5-1,23.2,64.4,678', 'train5-2,22.1,60.7,0',
+            'train6-1,24.1,50,448', 'train6-2,24.1,50,571', 'train6-3,24.5,51.2,1010', 'train6-4,23.6,54.2,1010',
+        ];
+        foreach ($samples as $sample) {
+            $this->postJson('/api/mqtt/store', [
+                'topic' => 'sensor/lrv', 'payload' => $sample.',2026-12-13 07:43:18',
+            ], ['X-API-Key' => self::KEY])->assertOk();
+        }
+        $this->assertEqualsCanonicalizing($serials, MqttLog::pluck('device_id')->all());
+        $this->artisan('iot:sync-mqtt', $args)->expectsOutput('0 pengaturan MQTT diperbarui.')->assertSuccessful();
+    }
+
+    public function test_sync_mqtt_aborts_entire_batch_for_duplicate_subscriptions_or_long_interval(): void
+    {
+        foreach ([$this->dev1, $this->dev2] as $device) {
+            $device->update(['topic' => 'sensor/lrv']);
+            MqttSetting::create(['device_id' => (string) $device->id, 'topic' => 'sensor/lrv', 'interval' => 2000]);
+        }
+        MqttSetting::create(['device_id' => (string) $this->dev2->id, 'topic' => 'sensor/lrt5', 'interval' => 10]);
+        $args = ['topic' => 'sensor/lrv', 'serials' => ['DEV-001', 'DEV-002'], '--apply' => true, '--interval' => '20'];
+        $this->artisan('iot:sync-mqtt', $args)->assertFailed();
+        $this->artisan('iot:sync-mqtt', [...$args, 'serials' => ['DEV-001'], '--interval' => '20000'])->assertFailed();
+        $this->assertSame(2, MqttSetting::where('interval', 2000)->count());
+        $this->assertSame(1, MqttSetting::where('topic', 'sensor/lrt5')->count());
+        $this->actingAs($this->user('admin'))->get(route('mqtt.index'))->assertOk()
+            ->assertSee('Topik perangkat berbeda')->assertSee('batas offline')->assertSee('DEV-001');
+    }
+
     // ---------- Status online/offline ----------
 
     public function test_check_offline_marks_device_and_creates_single_alert(): void

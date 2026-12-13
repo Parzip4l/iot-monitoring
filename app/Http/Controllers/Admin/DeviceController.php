@@ -47,7 +47,7 @@ class DeviceController extends Controller
             'broker_ip' => 'required|string',
             'broker_port' => 'required|string',
             'type' => 'required|string',
-            'interval' => 'required|integer',
+            'interval' => 'required|integer|min:1',
         ]);
 
         try {

@@ -76,6 +76,7 @@
                             class="form-control @error('interval') is-invalid @enderror"
                             placeholder="Minimal 5 detik"
                             value="{{ old('interval', $setting->interval) }}" min="5" required>
+                        <div class="form-text">Untuk pengiriman setiap 20 detik, isi 20. Nilai 20000 berarti 5 jam 33 menit 20 detik.</div>
                         @error('interval')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror

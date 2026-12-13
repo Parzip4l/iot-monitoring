@@ -130,11 +130,12 @@
                         </div>
                         <div class="col-md-4">
                             <div class="mb-3">
-                                <label for="carSelect" class="form-label fw-semibold">Interval Get Data (in second)</label>
-                                <input type="number" name="interval" id="DeviceCode" 
+                                <label for="interval" class="form-label fw-semibold">Interval pengiriman (detik)</label>
+                                <input type="number" name="interval" id="interval"
                                     class="form-control @error('interval') is-invalid @enderror"
-                                    placeholder="Enter Second to Get Data interval" value="{{ old('interval') }}" required>
-                                @error('name')
+                                    min="1" value="{{ old('interval', 20) }}" required>
+                                <div class="form-text">Untuk pengiriman setiap 20 detik, isi 20. Nilai 20000 berarti 5 jam 33 menit 20 detik.</div>
+                                @error('interval')
                                     <div class="invalid-feedback">{{ $message }}</div>
                                 @enderror
                             </div> 

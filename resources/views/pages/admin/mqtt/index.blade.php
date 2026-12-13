@@ -33,7 +33,7 @@
                                 <th>#</th>
                                 <th>Topic</th>
                                 <th>Device</th>
-                                <th>Interval</th>
+                                <th>Interval (detik)</th>
                                 <th width="120">Action</th>
                             </tr>
                         </thead>
@@ -41,10 +41,20 @@
                             @foreach($mqtt as $i => $mq)
                                 <tr>
                                     <td>{{ $i+1 }}</td>
-                                    <td>{{ $mq->topic }}</td>
-                                    <td>{{ optional($mq->device)->name ?? '-' }} [{{ $mq->device_id }}]</td>
+                                    <td>{{ $mq->topic }}
+                                        @if($mq->device?->topic && $mq->device->topic !== $mq->topic)
+                                            <small class="d-block text-warning">Topik perangkat berbeda ({{ $mq->device->topic }})</small>
+                                        @endif
+                                    </td>
+                                    <td>{{ $mq->device?->name ?? '-' }} [{{ $mq->device_id }}]
+                                        <small class="d-block">{{ $mq->device?->serial_number }}</small>
+                                    </td>
 
-                                    <td>{{ $mq->interval}}</td>
+                                    <td data-order="{{ $mq->interval }}">{{ $mq->interval }}
+                                        @if($mq->interval >= config('iot.online_window_minutes') * 60)
+                                            <small class="d-block text-warning">Interval mencapai batas offline {{ config('iot.online_window_minutes') }} menit atau lebih</small>
+                                        @endif
+                                    </td>
                                     <td>
                                         <!-- Edit Button -->
                                         <a href="{{ route('mqtt.edit', $mq->id) }}" class="btn btn-sm btn-warning">
