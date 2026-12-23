@@ -3,11 +3,10 @@
 namespace App\Console\Commands;
 
 use App\Services\Iot\HealthCheck;
+use App\Support\Security\AlertNotifier;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Throwable;
 
 /**
  * Jalankan health check dan kirim notifikasi HANYA saat status berubah
@@ -50,15 +49,6 @@ class Watchdog extends Command
 
     private function notify(string $text): void
     {
-        $url = config('iot.health.alert_webhook_url');
-        if (! $url) {
-            return;
-        }
-
-        try {
-            Http::timeout(5)->post($url, ['text' => $text]);
-        } catch (Throwable $e) {
-            Log::warning('Gagal mengirim webhook watchdog: '.$e->getMessage());
-        }
+        app(AlertNotifier::class)->send($text);
     }
 }

@@ -3,7 +3,7 @@
     Dashboard Monitoring
 @endsection
 @section('css')
-    <link rel="stylesheet" href="https://unpkg.com/swiper/swiper-bundle.min.css" />
+    <link rel="stylesheet" href="{{ URL::asset('vendor/swiper/swiper-bundle.min.css') }}" />
     <style>
         .dm { --ok:#16a34a; --ok-bg:rgba(22,163,74,.1); --bad:#dc2626; --bad-bg:rgba(220,38,38,.09); --off:#6b7280; --off-bg:rgba(107,114,128,.12);
               --line:var(--bs-border-color); --mut:var(--bs-secondary-color); }
@@ -289,8 +289,8 @@
 @endsection
 
 @section('scripts')
-    <script src="https://unpkg.com/swiper/swiper-bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <script src="{{ URL::asset('vendor/swiper/swiper-bundle.min.js') }}"></script>
+    <script src="{{ URL::asset('vendor/axios/axios.min.js') }}"></script>
     <script src="{{ URL::asset('build/libs/apexcharts/apexcharts.min.js') }}"></script>
     <script src="{{ URL::asset('build/js/pages/dashboard-monitoring.init.js') }}"></script>
     @if (\App\Events\MonitoringUpdated::enabled() && config('broadcasting.default') === 'reverb')

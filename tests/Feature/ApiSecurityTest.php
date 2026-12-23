@@ -44,11 +44,22 @@ class ApiSecurityTest extends TestCase
             ->assertStatus(400);
     }
 
-    public function test_transition_mode_allows_requests_when_key_not_configured(): void
+    public function test_without_key_only_the_server_itself_is_accepted(): void
     {
         config(['services.ingest.key' => null]);
+        $post = fn(array $server, array $headers = []) => $this->withServerVariables($server)
+            ->postJson('/api/mqtt/store', ['topic' => 't', 'payload' => 'a,b'], $headers);
 
-        $this->postJson('/api/mqtt/store', ['topic' => 't', 'payload' => 'a,b'])->assertStatus(400);
+        $post(['REMOTE_ADDR' => '127.0.0.1'])->assertStatus(400); // lolos middleware
+        $post(['REMOTE_ADDR' => '203.0.113.9'])->assertStatus(401);
+        $post(['REMOTE_ADDR' => '203.0.113.9'], ['X-Forwarded-For' => '127.0.0.1'])->assertStatus(401);
+        // Diteruskan reverse proxy lokal: klien aslinya dari luar.
+        $post(['REMOTE_ADDR' => '127.0.0.1'], ['X-Forwarded-For' => '203.0.113.9'])->assertStatus(401);
+
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9']);
+        foreach (['/api/mqtt/settings', '/api/monitoring/realtime', '/api/monitoring/summary', '/api/monitoring/board', '/api/alerts/latest'] as $url) {
+            $this->getJson($url)->assertStatus(401);
+        }
     }
 
     public function test_dashboard_endpoints_require_session_or_key(): void

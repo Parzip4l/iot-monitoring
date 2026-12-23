@@ -33,7 +33,7 @@ return [
 
     /*
      * API key untuk subscriber MQTT & konsumen API eksternal.
-     * Kosong = mode transisi (tidak divalidasi, hanya warning di log).
+     * Kosong = hanya request dari server ini sendiri (127.0.0.1) yang diterima.
      */
     'ingest' => [
         'key' => env('INGEST_API_KEY'),

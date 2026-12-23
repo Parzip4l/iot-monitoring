@@ -7,45 +7,59 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\HttpFoundation\IpUtils;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Melindungi endpoint API (subscriber MQTT & konsumen eksternal) dengan API key.
- *
+ * Melindungi endpoint API dengan API key (config services.ingest.key / env INGEST_API_KEY).
  * Key dikirim lewat header `X-API-Key: <key>` atau `Authorization: Bearer <key>`.
- * Nilai key diatur di env INGEST_API_KEY (config/services.php -> ingest.key).
  *
- * Parameter opsional `allow_session`: request dari user yang sudah login di web
- * (dashboard) juga diizinkan. Route yang memakainya harus juga memakai middleware `web`.
+ * Mode `allow_session`: user yang sudah login lewat web juga diizinkan (untuk dashboard).
  *
- * Mode transisi: selama INGEST_API_KEY belum diisi, request tetap diloloskan dan
- * sebuah warning ditulis ke log (maks. 1x per jam) supaya subscriber yang sudah
- * berjalan tidak langsung putus saat deploy.
+ * Fail-closed: selama key belum diset, hanya proses di server itu sendiri (127.0.0.1 / ::1,
+ * mis. subscriber MQTT) yang diterima. Request dari luar selalu ditolak.
  */
 class VerifyIngestApiKey
 {
     public function handle(Request $request, Closure $next, ?string $mode = null): Response
     {
-        $expected = (string) config('services.ingest.key');
-
-        if ($expected === '') {
-            if (Cache::add('ingest_api_key_missing_warned', true, now()->addHour())) {
-                Log::warning('INGEST_API_KEY belum diset: endpoint API berjalan TANPA autentikasi.');
-            }
-
-            return $next($request);
-        }
-
-        $given = (string) ($request->header('X-API-Key') ?: $request->bearerToken());
-
-        if ($given !== '' && hash_equals($expected, $given)) {
-            return $next($request);
-        }
-
         if ($mode === 'allow_session' && Auth::guard('web')->check()) {
             return $next($request);
         }
 
+        $expected = (string) config('services.ingest.key');
+
+        if ($expected === '') {
+            if ($this->isLocal($request)) {
+                if (Cache::add('ingest_api_key_missing_warned', true, now()->addHour())) {
+                    Log::warning('INGEST_API_KEY belum diset: endpoint API hanya menerima request dari server ini sendiri.');
+                }
+
+                return $next($request);
+            }
+        } else {
+            $given = (string) ($request->header('X-API-Key') ?: $request->bearerToken());
+
+            if ($given !== '' && hash_equals($expected, $given)) {
+                return $next($request);
+            }
+        }
+
         return response()->json(['error' => 'Unauthorized'], 401);
+    }
+
+    /**
+     * Memakai alamat koneksi asli (REMOTE_ADDR), bukan X-Forwarded-For yang bisa dipalsukan.
+     * Request yang diteruskan reverse proxy lokal tidak dianggap lokal.
+     */
+    private function isLocal(Request $request): bool
+    {
+        foreach (['X-Forwarded-For', 'X-Real-IP', 'Forwarded'] as $header) {
+            if ($request->headers->has($header)) {
+                return false;
+            }
+        }
+
+        return IpUtils::checkIp((string) $request->server('REMOTE_ADDR'), ['127.0.0.0/8', '::1']);
     }
 }

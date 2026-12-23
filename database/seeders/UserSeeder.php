@@ -2,41 +2,38 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
-use App\Models\User;
 use App\Models\Auth\Role;
+use App\Models\User;
+use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
+/**
+ * Membuat satu admin awal bila belum ada admin. Password acak ditampilkan sekali di terminal.
+ * Tidak pernah mengubah user yang sudah ada.
+ */
 class UserSeeder extends Seeder
 {
     public function run(): void
     {
-        // Ambil role admin
-        $adminRole = Role::where('name', 'admin')->first();
-
-        // Buat user admin
-        if ($adminRole) {
-            User::updateOrCreate(
-                ['email' => 'admin@example.com'],
-                [
-                    'name' => 'Admin Utama',
-                    'password' => Hash::make('password123'), // ganti sesuai kebutuhan
-                    'role_id' => $adminRole->id,
-                ]
-            );
+        $role = Role::where('name', 'admin')->first();
+        if (! $role || User::where('role_id', $role->id)->exists()) {
+            return;
         }
 
-        // Tambahan user sample
-        $userRole = Role::where('name', 'user')->first();
-        if ($userRole) {
-            User::updateOrCreate(
-                ['email' => 'user@example.com'],
-                [
-                    'name' => 'User Biasa',
-                    'password' => Hash::make('password123'),
-                    'role_id' => $userRole->id,
-                ]
-            );
+        $email = env('SEED_ADMIN_EMAIL', 'admin@localhost.test');
+        if (User::where('email', $email)->exists()) {
+            return;
         }
+
+        $password = Str::password(20);
+        User::create([
+            'name'     => 'Admin Utama',
+            'email'    => $email,
+            'password' => Hash::make($password),
+            'role_id'  => $role->id,
+        ]);
+
+        $this->command?->warn("Admin awal: {$email} / {$password} (tampil sekali ini saja)");
     }
 }

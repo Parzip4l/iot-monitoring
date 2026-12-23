@@ -3,7 +3,7 @@
 namespace App\Providers;
 
 use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rules\Password;
 use App\Models\Auth\Role;
 use App\Observers\RoleObserver;
 
@@ -24,5 +24,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Role::observe(RoleObserver::class);
+
+        Password::defaults(fn() => Password::min(12)->mixedCase()->numbers()->symbols());
     }
 }

@@ -75,7 +75,7 @@
                             </button>
                         </div>
                         <div id="password-reqs" class="password-requirements mt-2">
-                            <span id="length" class="invalid">• Min 8 characters</span>
+                            <span id="length" class="invalid">• Min 12 characters</span>
                             <span id="uppercase" class="invalid">• At least 1 uppercase</span>
                             <span id="lowercase" class="invalid">• At least 1 lowercase</span>
                             <span id="number" class="invalid">• At least 1 number</span>
@@ -130,7 +130,7 @@
     function validatePassword() {
         const val = password.value;
         let checks = {
-            length: val.length >= 8,
+            length: val.length >= 12,
             uppercase: /[A-Z]/.test(val),
             lowercase: /[a-z]/.test(val),
             number: /[0-9]/.test(val),
