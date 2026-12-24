@@ -27,6 +27,7 @@ Route::get('/health', \App\Http\Controllers\HealthController::class)->middleware
 Route::middleware('ingest.key')->group(function () {
     Route::get('/mqtt/settings', [MqttController::class, 'settings']);
     Route::post('/mqtt/store', [MqttController::class, 'store']);
+    Route::post('/weight/store', [\App\Http\Controllers\Weight\WeightController::class, 'store']);
     Route::post('/broker/log', [BrokerLogController::class, 'store']);
 });
 

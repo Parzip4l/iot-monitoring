@@ -165,6 +165,13 @@
                         </div>
                     </li>
 
+                    <!-- Penimbangan depo -->
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ route('weight.index') }}" id="topnav-weight" role="button">
+                            <i class="dripicons-meter me-2"></i> Penimbangan
+                        </a>
+                    </li>
+
                     <!-- Devices -->
                     <li class="nav-item">
                         <a class="nav-link" href="{{route('device.index')}}" id="topnav-devices" role="button">

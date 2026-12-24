@@ -48,6 +48,12 @@ return [
         'voltage_raw' => array_filter(array_map('trim', explode(',', (string) env('IOT_JSON_VOLTAGE_KEYS', 'Volt,Voltage,Tegangan')))),
     ],
 
+    /**
+     * Satuan penimbangan depo (topic sensor/weight), mis. "kg". Kosong = belum dikonfirmasi
+     * vendor, angka ditampilkan apa adanya sebagai nilai mentah.
+     */
+    'weight_unit' => (string) env('IOT_WEIGHT_UNIT', ''),
+
     /** Jeda kirim default per sensor (detik) jika topic tidak punya interval di mqtt_settings. */
     'default_interval_seconds' => 30,
 

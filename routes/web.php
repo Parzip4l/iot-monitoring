@@ -19,6 +19,8 @@ use App\Http\Controllers\Log\LogController;
 use App\Http\Controllers\Log\AnalyticsController;
 use App\Http\Controllers\Log\ReportController;
 
+use App\Http\Controllers\Weight\WeightController;
+
 // Train Config
 use App\Http\Controllers\TrainManagement\TrainController;
 use App\Http\Controllers\TrainManagement\CarsController;
@@ -108,6 +110,13 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::prefix('dashboard')->group(function () {
         Route::get('/analytics', [AnalyticsController::class, 'index'])->name('analytics.index');
         Route::get('/analytics/iot/data', [AnalyticsController::class, 'getData'])->name('analytics.iot.data');
+    });
+
+    // Penimbangan kereta kosong di depo (bukan data operasional)
+    Route::prefix('weight')->name('weight.')->group(function () {
+        Route::get('/', [WeightController::class, 'index'])->name('index');
+        Route::get('/download', [WeightController::class, 'download'])->name('download');
+        Route::delete('/{measurement}', [WeightController::class, 'destroy'])->name('destroy');
     });
 
     Route::get('/reports/daily', [ReportController::class, 'daily'])->name('reports.daily');
