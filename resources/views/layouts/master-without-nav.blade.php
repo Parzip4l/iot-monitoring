@@ -12,7 +12,7 @@
     @include('layouts.head-css')
 </head>
 
-<body class="authentication-bg bg-primary">
+<body class="authentication-bg">
     
     @yield('content')
 
